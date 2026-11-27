@@ -412,10 +412,12 @@ class ThermalDispatch:
             else None
         )
 
-        day_zero = power_ts is None
-        if power_ts is not None:
-            if temporal.start_date - temporal.timestep != power_ts.last_date():
-                day_zero = True
+        # Day zero when the state before the horizon is unknown: no power matrix, no forecast covering
+        # the initial window (e.g. first intraday run after a day-ahead run starting at the same date),
+        # or a forecast that does not reach the timestep right before the horizon.
+        day_zero = (
+            power_ts is None or len(power_ts) == 0 or temporal.start_date - temporal.timestep != power_ts.last_date()
+        )
 
         return ThermalInitialConditions(
             initial_times=initial_times,

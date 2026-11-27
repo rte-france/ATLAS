@@ -13,6 +13,7 @@ from atlas.abstract_class.parameters import AbstractModuleParameters
 from atlas.common.optimal_dispatch.dispatch.thermal import ThermalDispatch
 from atlas.common.optimal_dispatch.input_objects.thermal import ThermalDispatchInput
 from atlas.io_utils.parameters import DateParameters
+from atlas.math.forecasting_matrix import ForecastingMatrix
 from atlas.math.timeseries import Timeseries
 from atlas.objects.market.market_area import MarketArea
 from atlas.objects.market_operator.portfolio import Portfolio
@@ -254,6 +255,22 @@ class TestThermalDispatchVariables:
         assert d.off.is_fixed(prev) and d.off[prev] == 1
         assert d.power_level.is_fixed(prev) and d.power_level[prev] == 0
         assert d.turned_on[prev] == 0 and d.turned_off[prev] == 0
+
+    def test_setup_falls_back_to_day_zero_when_power_does_not_cover_the_initial_window(
+        self, comb1_equipment, model, parameters, start_date, timestep
+    ):
+        """A power forecast starting at the horizon (e.g. day-ahead schedule seen by intraday) gives no history."""
+        schedule = Timeseries.from_index(
+            start_date=start_date, frequency=timestep, end_date=start_date.add(hours=23), default_value=120.0
+        )
+        comb1_equipment.power = ForecastingMatrix().add(schedule, parameters.temporal.execution_date)
+        d = ThermalDispatch(comb1_equipment)
+
+        d.setup(model, parameters)
+
+        prev = start_date - timestep
+        assert d.off.is_fixed(prev) and d.off[prev] == 1
+        assert d.power_level.is_fixed(prev) and d.power_level[prev] == 0
 
     def test_flat_variables_are_named_after_the_unit_then_the_time(
         self, node, portfolio, power_ts, min_power_ts, model, parameters, time_window

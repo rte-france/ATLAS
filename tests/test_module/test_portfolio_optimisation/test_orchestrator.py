@@ -274,7 +274,7 @@ class TestRunSequential:
 
         mock_optimise.side_effect = [result1, Exception("Optimization failed")]
 
-        with pytest.raises(RuntimeError, match="portfolio_2") as error:
+        with pytest.raises(RuntimeError, match="portfolio_2: Optimization failed") as error:
             run_sequential(portfolios, mock_parameters)
 
         assert str(error.value.__cause__) == "Optimization failed"
