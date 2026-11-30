@@ -14,6 +14,7 @@ from atlas.modules.antares_to_atlas.antares_to_atlas import AntaresToAtlas
 from atlas.modules.module_run import ModuleRun
 from atlas.orchestrator.actionplan.action_plan import ActionPlan
 from atlas.orchestrator.current_input_state import CurrentInputState
+from atlas.orchestrator.hook.registry import registered_hooks
 from atlas.orchestrator.module_registry import ModuleRegistry
 from atlas.orchestrator.workflow.workflow import Workflow
 from atlas.profiling.module import run as run_module
@@ -32,6 +33,9 @@ app.add_typer(workflow_app, name="workflow")
 
 action_plan_app = typer.Typer(help="Action plan operations.")
 app.add_typer(action_plan_app, name="action-plan")
+
+hook_app = typer.Typer(help="Hook operations.")
+app.add_typer(hook_app, name="hook")
 
 
 @module_app.command("run")
@@ -91,6 +95,25 @@ def list_modules() -> None:
     table.add_column("Module", style="bold")
     for i, name in enumerate(names, 1):
         table.add_row(str(i), name)
+    rprint(table)
+
+
+@hook_app.command("list")
+def list_hooks() -> None:
+    """List all available hooks: the generic hooks of Atlas and those of installed packages.
+
+    \b
+      atlas hook list
+    """
+    hooks = registered_hooks()
+    table = Table(title=f"Available hooks ({len(hooks)})", show_lines=False)
+    table.add_column("#", style="dim", width=4)
+    table.add_column("Hook", style="bold")
+    table.add_column("Defined in")
+    table.add_column("Description")
+    for i, (hook_id, function) in enumerate(sorted(hooks.items()), 1):
+        description = (function.__doc__ or "").strip().partition("\n")[0]
+        table.add_row(str(i), hook_id, function.__module__, description)
     rprint(table)
 
 
