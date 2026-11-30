@@ -26,7 +26,7 @@ class StoragePriceMethodType(str, Enum):
 class PriceForecastOrdersCreationParameters(AbstractModuleParameters):
     # Market parameters
     market: str = Field(  # FIXME str type sound not appropriate
-        "DayAhead",  # FIXME-1 - sounds like we can only use DayAhead right now... see others FIXME-1
+        "DayAhead",
         description="Type of market re-simulated. 'DayAhead' is advised, and should be passed to the Clearing as well",
     )
     market_price_cap: float = Field(

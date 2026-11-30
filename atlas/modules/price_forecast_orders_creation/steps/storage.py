@@ -41,8 +41,8 @@ class StorageStep(AbstractOrderStep):
     def _reference_prices(self, equipment: StoragePFOC) -> tuple[float, float]:
         """Min sell / max buy reference prices over the extended optimization horizon."""
         additional_hours = (
-            equipment.additional_hours.day_ahead
-        )  # FIXME-1 shouldn't the additional_hours be based on self.parameter.market? see others FIXME-1
+            equipment.additional_hours.for_market(self.parameters.market)
+        )
         complete_orders_time = generate_datetimes(
             self.parameters.temporal.start_date,
             self.parameters.penultimate_date + additional_hours,
