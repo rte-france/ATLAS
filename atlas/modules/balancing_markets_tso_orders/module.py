@@ -78,23 +78,21 @@ class TSOOrdersModule(AbstractModule[TSOOrdersParameters, TSOOrdersInputDataset,
                         # Only the highest Qmax is considered in that case
                         bsp_orders_upward_sum = 0
                         bsp_orders_downward_sum = 0
-                        equipment_already_included_upward = {}
-                        equipment_already_included_downward = {}
+                        equipment_already_included_upward: dict[str, float] = {}
+                        equipment_already_included_downward: dict[str, float] = {}
 
                         # First, get a list of all Orders included in Parent_Children couplings, to deal with startup orders
-                        # In addition, create a dictionary storing them in a explicit manner
-                        pc_orders = []
-                        pc_orders_dict = {}
+                        # In addition, create a dictionary storing them in an explicit manner
+                        pc_orders: list[Order] = []
+                        pc_orders_dict: dict[str, list[Order]] = {}
                         for coupling_instance in input_dataset.order_coupling:
                             if coupling_instance.coupling_type == CouplingType.PARENT_CHILDREN:
-                                for order_enum, order in enumerate(coupling_instance.orders):
+                                for order_idx, order in enumerate(coupling_instance.orders):
                                     parent_order_name = order.name
-                                    if order_enum == 0:
-                                        pc_orders.append(order)
+                                    pc_orders.append(order)
+                                    if order_idx == 0:
                                         pc_orders_dict[parent_order_name] = []
-
                                     else:
-                                        pc_orders.append(order)
                                         pc_orders_dict[parent_order_name].append(order)
 
                         for bsp_order in input_dataset.bsp_order:

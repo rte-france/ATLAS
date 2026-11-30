@@ -10,7 +10,7 @@ from itertools import pairwise
 import need_slices_creation
 
 import atlas.config as cfg
-from atlas import ControlBlock, MarketArea, Order, Timeseries
+from atlas import ControlBlock, Order, Timeseries
 from atlas.enums import OrderType, Product
 from atlas.modules.balancing_markets_tso_orders import utils
 from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
@@ -57,7 +57,7 @@ def compute_mfrr_alt_pricing(
         )
 
     # --- Compute the price of each slice according to the mfrr_alternative_prices_spread csv
-    market_area: MarketArea = dataset.get_market_area_from_control_block(control_block)
+    market_area = dataset.get_market_area_from_control_block(control_block)
 
     # Extract price spreads from the aforementioned csv
     f = open(parameters.mfrr_alternative_prices_spread)
