@@ -11,7 +11,7 @@ import pytest
 
 from atlas.custom_errors import HookError
 from atlas.orchestrator.hook import registry
-from atlas.orchestrator.hook.registry import ENTRY_POINT_GROUP, get_hook, hook, registered_hooks
+from atlas.orchestrator.hook.registry import BUILT_IN_HOOKS_PACKAGE, ENTRY_POINT_GROUP, get_hook, hook, registered_hooks
 
 
 def test_registered_hook_is_found_by_its_id():
@@ -90,3 +90,14 @@ def test_entry_point_failing_to_load_raises():
         pytest.raises(HookError, match="'broken'.*broken_project.hooks"),
     ):
         registered_hooks()
+
+
+def test_built_in_hooks_are_loaded_before_external_ones():
+    calls = []
+    with (
+        patch.object(registry, "import_module", side_effect=lambda name: calls.append(name)),
+        patch.object(registry, "entry_points", side_effect=lambda group: calls.append(group) or []),
+    ):
+        registered_hooks()
+
+    assert calls == [BUILT_IN_HOOKS_PACKAGE, ENTRY_POINT_GROUP]

@@ -13,4 +13,4 @@ from atlas.orchestrator.hook import registry
 def empty_hook_registry(monkeypatch):
     """Give each test an empty hook registry: the registry is global, hooks registered by a test must not leak."""
     monkeypatch.setattr(registry, "_REGISTRY", {})
-    monkeypatch.setattr(registry, "_external_hooks_loaded", False)
+    monkeypatch.setattr(registry, "_hooks_loaded", False)

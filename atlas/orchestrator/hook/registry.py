@@ -8,6 +8,7 @@ This file is part of the ATLAS project.
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib import import_module
 from importlib.metadata import entry_points
 from typing import Any
 
@@ -15,11 +16,13 @@ from atlas.custom_errors import HookError
 
 type HookFunction = Callable[..., Any]
 
+BUILT_IN_HOOKS_PACKAGE = "atlas.hooks"
+"""Package of the generic hooks provided by ATLAS."""
 ENTRY_POINT_GROUP = "atlas.hooks"
 """Entry point group under which external packages declare the modules defining their hooks."""
 
 _REGISTRY: dict[str, HookFunction] = {}
-_external_hooks_loaded = False
+_hooks_loaded = False
 
 
 def hook[F: HookFunction](hook_id: str) -> Callable[[F], F]:
@@ -55,7 +58,7 @@ def get_hook(hook_id: str) -> HookFunction:
     :raises HookError: if no hook is registered under *hook_id*.
     :return: The registered hook function.
     """
-    _load_external_hooks()
+    _load_hooks()
     try:
         return _REGISTRY[hook_id]
     except KeyError:
@@ -68,12 +71,13 @@ def registered_hooks() -> dict[str, HookFunction]:
 
     :return: A copy of the registry.
     """
-    _load_external_hooks()
+    _load_hooks()
     return dict(_REGISTRY)
 
 
-def _load_external_hooks() -> None:
-    """Import, once, every module declared in the ``atlas.hooks`` entry point group, which registers its hooks.
+def _load_hooks() -> None:
+    """Import, once, the generic hooks of ATLAS then every module declared in the ``atlas.hooks`` entry point group,
+    which registers their hooks.
 
     An external package declares its hooks in its ``pyproject.toml``::
 
@@ -82,10 +86,11 @@ def _load_external_hooks() -> None:
 
     :raises HookError: if a declared module cannot be imported.
     """
-    global _external_hooks_loaded
-    if _external_hooks_loaded:
+    global _hooks_loaded
+    if _hooks_loaded:
         return
-    _external_hooks_loaded = True  # set first: a loaded module may itself use the registry
+    _hooks_loaded = True  # set first: a loaded module may itself use the registry
+    import_module(BUILT_IN_HOOKS_PACKAGE)
     for entry_point in entry_points(group=ENTRY_POINT_GROUP):
         try:
             entry_point.load()
