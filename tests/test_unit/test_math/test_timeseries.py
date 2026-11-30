@@ -309,8 +309,9 @@ class TestTimeseriesBasicOperations:
         with pytest.raises(RuntimeError, match="(?i)empty"):
             Timeseries().min()
 
-    def test_sum_empty_returns_zero(self):
-        assert Timeseries().sum() == 0.0
+    def test_sum_empty_raises(self):
+        with pytest.raises(RuntimeError, match="(?i)empty"):
+            Timeseries().sum()
 
     def test_eq(self, sample_ts: Timeseries):
         """Test equality comparison."""
