@@ -115,7 +115,7 @@ def run_workflow_cmd(
         logger.info(f"Workflow completed in {t()} seconds")
         rprint("[bold green]✓[/bold green] Workflow completed successfully.")
     except Exception as e:
-        logger.exception(f"✗ Workflow failed: {e}")
+        logger.exception("✗ Workflow failed:")
         raise typer.Exit(code=1) from e
 
 
@@ -177,7 +177,7 @@ def run_action_plan_cmd(
         logger.info(f"Action plan completed in {t()} seconds")
         rprint("[bold green]✓[/bold green] Action plan completed successfully.")
     except Exception as e:
-        logger.exception(f"✗ Action plan failed: {e}")
+        logger.exception("✗ Action plan failed:")
         raise typer.Exit(code=1) from e
 
 
