@@ -6,7 +6,7 @@ This file is part of the ATLAS project.
 """
 
 import atlas.config as cfg
-from atlas import AbstractTimeseries, Node, Order, Timeseries, generate_datetimes
+from atlas import Node, Order, Timeseries, generate_datetimes
 from atlas.abstract_class.module import AbstractModule
 from atlas.enums import BusinessModelName, CouplingType, LoadType, OrderType, Product, ReservesTypes
 from atlas.io_utils.atlas_dataset import AtlasDataset
@@ -66,7 +66,7 @@ class TSOOrdersModule(AbstractModule[TSOOrdersParameters, TSOOrdersInputDataset,
                     cfg.logger.info("Studied ControlBlock: " + str(control_block))
                     cfg.logger.info("*** Needs computation phase ***")
 
-                total_needs_timeseries: AbstractTimeseries = Timeseries.from_index(
+                total_needs_timeseries: Timeseries = Timeseries.from_index(
                     parameters.temporal.start_date, parameters.temporal.timestep, end_date, default_value=0
                 )
 

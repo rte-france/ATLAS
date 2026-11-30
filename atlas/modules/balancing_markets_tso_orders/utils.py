@@ -5,7 +5,9 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
-from atlas import AbstractTimeseries, Timeseries
+from pendulum import DateTime
+
+from atlas import Timeseries
 
 
 def datetime_to_instance_name_string(datetime):
@@ -28,15 +30,14 @@ def datetime_to_instance_name_string(datetime):
     )
 
 
-# Function identifying the maximum of a TimeSeries and giving the time(s) of this (these) maximum(s)
-def get_extremum_and_times(timeseries: AbstractTimeseries, direction):
+def get_extremum_and_times(timeseries: Timeseries, direction: str) -> tuple[float, list[DateTime]]:
     """
+    Function identifying the maximum of a TimeSeries and giving the time(s) of this (these) maximum(s)
     Takes a TimeSeries as input and returns its maximum or minimum,
     depending on direction argument (possible values are 'minimum' and 'maximum'),
     and the times of these extremums.
     """
-
-    extremum_times = []
+    extremum_times: list[int] = []
     current_extremum = timeseries.get_by_index(0)
 
     for time in timeseries:
@@ -61,9 +62,9 @@ def get_extremum_and_times(timeseries: AbstractTimeseries, direction):
     return current_extremum, extremum_times
 
 
-# Function identifying the second-highest value of a TimeSeries, used in certain Pricing types
-def get_second_extremum(timeseries: AbstractTimeseries, first_extremum_times, direction):
+def get_second_extremum(timeseries: Timeseries, first_extremum_times: list[DateTime], direction: str) -> float:
     """
+    Function identifying the second-highest value of a TimeSeries, used in certain Pricing types
     Takes as inputs a TimeSeries and the list of times when it reaches its extremum value,
     according to the direction. Return the value of the second extremum of this TimeSeries.
     """

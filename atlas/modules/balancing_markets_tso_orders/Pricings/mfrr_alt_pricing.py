@@ -5,40 +5,44 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
+from itertools import pairwise
+
 import need_slices_creation
 
 import atlas.config as cfg
-from atlas import AbstractTimeseries, ControlBlock, Order, Timeseries
+from atlas import ControlBlock, MarketArea, Order, Timeseries
 from atlas.enums import OrderType, Product
 from atlas.modules.balancing_markets_tso_orders import utils
 from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
 
-def find_current_price_range(balancing_needs, spread_dict, max_bound):
+def find_current_price_range(balancing_needs: float, spread_dict: dict[float, float], max_bound: float) -> float:
     """Return the range within the spread_dict, associated with the indicated balancing_needs"""
-    ranges_list = sorted(spread_dict.keys())
+    ranges = sorted(spread_dict.keys())
+    need = abs(balancing_needs)
 
-    for range_enum, studied_range in enumerate(ranges_list):
+    for idx, studied_range in enumerate(ranges):
         if studied_range == max_bound:
             return max_bound
 
-        if (abs(balancing_needs) >= studied_range) and (abs(balancing_needs) <= ranges_list[range_enum + 1]):
+        if (need >= studied_range) and (need <= ranges[idx + 1]):
             return studied_range
+    return None
 
 
 def compute_mfrr_alt_pricing(
     dataset: TSOOrdersInputDataset,
     control_block: ControlBlock,
-    total_needs_timeseries: AbstractTimeseries,
+    total_needs_timeseries: Timeseries,
     parameters: TSOOrdersParameters,
-):
+) -> None:
 
-    stack_costs_dictionary = {}
-    slices_prices_dictionary = {}
-    stack_energy_dictionary = {}
+    stack_costs_dictionary: dict[float, Timeseries] = {}
+    slices_prices_dictionary: dict[float, Timeseries] = {}
+    stack_energy_dictionary: dict[float, Timeseries] = {}
 
-    volume_uncertainty = control_block.volume_uncertainty
+    volume_uncertainty: bool = control_block.volume_uncertainty
 
     # --- First, divide the balancing needs into slices according to the volume risk aversion parameter
 
@@ -47,49 +51,35 @@ def compute_mfrr_alt_pricing(
         (balancing_needs_dictionary, stack_energy_dictionary, slices_sizes_dictionary, extremum_times_dictionary) = (
             need_slices_creation.basic_slice_creation(total_needs_timeseries, parameters)
         )
-
-    # Volume risk aversion is considered
-    if volume_uncertainty:
+    else:  # Volume risk aversion is considered
         quantiles_dictionary, slices_sizes_dictionary = need_slices_creation.volume_uncertainty_slice_creation(
             total_needs_timeseries, parameters
         )
 
     # --- Compute the price of each slice according to the mfrr_alternative_prices_spread csv
-    market_area = dataset.get_market_area_from_control_block(control_block)
+    market_area: MarketArea = dataset.get_market_area_from_control_block(control_block)
 
     # Extract price spreads from the aforementioned csv
     f = open(parameters.mfrr_alternative_prices_spread)
     csv_lines = f.readlines()
     f.close()
 
-    up_spread_dict = {}
-    down_spread_dict = {}
+    up_spread_dict: dict[float, float] = {}
+    down_spread_dict: dict[float, float] = {}
 
-    for line_enum, line in enumerate(csv_lines):
-        if line_enum == 0:
-            continue
+    for line in csv_lines[1:]:  # skip header
+        x, down, up = (float(v) for v in line.split(";"))
+        down_spread_dict[x] = down
+        up_spread_dict[x] = up
 
-        line_values = line.split(";")
-        down_spread_dict[float(line_values[0])] = float(line_values[1])
-        up_spread_dict[float(line_values[0])] = float(line_values[2])
-
-    price_max_bound = max(up_spread_dict.keys())
+    price_max_bound: float = max(up_spread_dict.keys())
 
     # Separate both cases of risk aversion
     if not volume_uncertainty:
         for slice_number in balancing_needs_dictionary.keys():
-            # Initialize slices_prices_dictionary, stack_costs_dictionary and stack_energy_dictionary (correct that later)
-            slices_prices_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in slices_prices_dictionary[slice_number]:
-                slices_prices_dictionary[slice_number].set_value(time, 0)
-
-            stack_costs_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in stack_costs_dictionary[slice_number]:
-                stack_costs_dictionary[slice_number].set_value(time, 0)
-
-            stack_energy_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in stack_energy_dictionary[slice_number]:
-                stack_energy_dictionary[slice_number].set_value(time, 0)
+            slices_prices_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
+            stack_costs_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
+            stack_energy_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
 
             local_balancing_needs = Timeseries.from_timeseries(balancing_needs_dictionary[slice_number])
 
@@ -104,47 +94,44 @@ def compute_mfrr_alt_pricing(
 
                 local_slice_size = slices_sizes_dictionary[slice_number].get_value(time)
 
-                # Skip the current slice if its size is null
-                if local_slice_size == 0:
-                    continue
+                if local_slice_size != 0:
+                    # New method: Simply compute the cost of the current stack of need, don't take into account slices
+                    # If the price is outside of the mFRR prices abacus
+                    if abs(studied_needs) >= price_max_bound:
+                        if studied_needs < 0:
+                            stack_costs_dictionary[slice_number].set_value(
+                                time,
+                                da_price
+                                * down_spread_dict[price_max_bound]
+                                * studied_needs
+                                * parameters.temporal.timestep.hours,
+                            )
+                        else:
+                            stack_costs_dictionary[slice_number].set_value(
+                                time,
+                                da_price
+                                * up_spread_dict[price_max_bound]
+                                * studied_needs
+                                * parameters.temporal.timestep.hours,
+                            )
+                        continue
 
-                # New method: Simply compute the cost of the current stack of need, don't take into account slices
-                # If the price is outside of the mFRR prices abacus
-                if abs(studied_needs) >= price_max_bound:
+                    # Regular case, separate upward and downward needs
                     if studied_needs < 0:
+                        price_range = find_current_price_range(abs(studied_needs), down_spread_dict, price_max_bound)
                         stack_costs_dictionary[slice_number].set_value(
                             time,
                             da_price
-                            * down_spread_dict[price_max_bound]
+                            * down_spread_dict[price_range]
                             * studied_needs
                             * parameters.temporal.timestep.hours,
                         )
-
                     else:
+                        price_range = find_current_price_range(abs(studied_needs), up_spread_dict, price_max_bound)
                         stack_costs_dictionary[slice_number].set_value(
                             time,
-                            da_price
-                            * up_spread_dict[price_max_bound]
-                            * studied_needs
-                            * parameters.temporal.timestep.hours,
+                            da_price * up_spread_dict[price_range] * studied_needs * parameters.temporal.timestep.hours,
                         )
-
-                    continue
-
-                # Regular case, separate upward and downward needs
-                if studied_needs < 0:
-                    price_range = find_current_price_range(abs(studied_needs), down_spread_dict, price_max_bound)
-                    stack_costs_dictionary[slice_number].set_value(
-                        time,
-                        da_price * down_spread_dict[price_range] * studied_needs * parameters.temporal.timestep.hours,
-                    )
-
-                if studied_needs >= 0:
-                    price_range = find_current_price_range(abs(studied_needs), up_spread_dict, price_max_bound)
-                    stack_costs_dictionary[slice_number].set_value(
-                        time,
-                        da_price * up_spread_dict[price_range] * studied_needs * parameters.temporal.timestep.hours,
-                    )
 
     # With risk aversion the price computation takes into account the probability of occurrence of each slice
     if volume_uncertainty:
@@ -156,40 +143,25 @@ def compute_mfrr_alt_pricing(
             if alpha in [0.01, 0.99]:
                 continue
 
-            # Initialize slices_prices_dictionary, stack_costs_dictionary and stack_energy_dictionary
-            slices_prices_ts = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in slices_prices_ts:
-                slices_prices_ts.set_value(time, 0)
-            slices_prices_dictionary[alpha] = slices_prices_ts
-
-            stack_costs_dictionary[alpha] = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in stack_costs_dictionary[alpha]:
-                stack_costs_dictionary[alpha].set_value(time, 0)
-
-            stack_energy_dictionary[alpha] = Timeseries.from_timeseries(total_needs_timeseries)
-            for time in stack_energy_dictionary[alpha]:
-                stack_energy_dictionary[alpha].set_value(time, 0)
+            slices_prices_dictionary[alpha] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
+            stack_costs_dictionary[alpha] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
+            stack_energy_dictionary[alpha] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
 
             for time in total_needs_timeseries:
-                # Retrieve the DA price
                 da_price = market_area.da_price.get_value(time)
 
                 # Compute needs corresponding to the current slice
                 if slices_sizes_dictionary[alpha].get_value(time) >= 0:
                     current_priced_needs = sum(
-                        [
-                            max(slices_sizes_dictionary[local_alpha].get_value(time), 0)
-                            for local_alpha in alpha_list
-                            if local_alpha <= alpha
-                        ]
+                        max(slices_sizes_dictionary[local_alpha].get_value(time), 0)
+                        for local_alpha in alpha_list
+                        if local_alpha <= alpha
                     )
                 else:
                     current_priced_needs = sum(
-                        [
-                            min(slices_sizes_dictionary[local_alpha].get_value(time), 0)
-                            for local_alpha in alpha_list
-                            if local_alpha >= alpha
-                        ]
+                        min(slices_sizes_dictionary[local_alpha].get_value(time), 0)
+                        for local_alpha in alpha_list
+                        if local_alpha >= alpha
                     )
 
                 stack_energy_dictionary[alpha].set_value(
@@ -220,15 +192,14 @@ def compute_mfrr_alt_pricing(
 
                 # Compute the costs of future downward balancing (all alphas below current alpha)
                 downward_costs = 0
-                for alpha_index, alpha_below in enumerate(alpha_list):
+                for alpha_below, next_alpha in pairwise(alpha_list):
                     if alpha_below >= alpha:
                         continue
-
-                    next_alpha = alpha_list[alpha_index + 1]
 
                     downward_priced_needs = quantiles_dictionary[alpha_below].get_value(time) - quantiles_dictionary[
                         next_alpha
                     ].get_value(time)
+
                     downward_needs_range = find_current_price_range(
                         quantiles_dictionary[alpha_below].get_value(time) - quantiles_dictionary[alpha].get_value(time),
                         down_spread_dict,
@@ -244,11 +215,9 @@ def compute_mfrr_alt_pricing(
 
                 # Compute the costs of future upward balancing (for all alphas above current alpha)
                 upward_costs = 0
-                for alpha_index, alpha_above in enumerate(alpha_list):
+                for prev_alpha, alpha_above in pairwise(alpha_list):
                     if alpha_above <= alpha:
                         continue
-
-                    prev_alpha = alpha_list[alpha_index - 1]
 
                     upward_priced_needs = quantiles_dictionary[alpha_above].get_value(time) - quantiles_dictionary[
                         prev_alpha
@@ -282,63 +251,60 @@ def compute_mfrr_alt_pricing(
         # Separate both cases of risk aversion
         if not volume_uncertainty:
             for slice_number in slices_sizes_dictionary.keys():
-                # Skip if the slice size is 0
-                if slices_sizes_dictionary[slice_number].get_value(time) == 0:
-                    continue
+                if slices_sizes_dictionary[slice_number].get_value(time) != 0:
+                    # Set all information required in the market order
+                    if slices_sizes_dictionary[slice_number].get_value(time) > 0:
+                        order_type = OrderType.Buy
+                    else:
+                        order_type = OrderType.Sell
 
-                # Set all information required in the market order
-                if slices_sizes_dictionary[slice_number].get_value(time) > 0:
-                    order_type = OrderType.Buy
-                else:
-                    order_type = OrderType.Sell
+                    order_price = round(
+                        stack_costs_dictionary[slice_number].get_value(time)
+                        / stack_energy_dictionary[slice_number].get_value(time),
+                        2,
+                    )
 
-                order_price = round(
-                    stack_costs_dictionary[slice_number].get_value(time)
-                    / stack_energy_dictionary[slice_number].get_value(time),
-                    2,
-                )
+                    # Born the order price between market price caps
+                    order_price = min(order_price, parameters.market_price_cap)
+                    order_price = max(order_price, -parameters.market_price_cap)
 
-                # Born the order price between market price caps
-                order_price = min(order_price, parameters.market_price_cap)
-                order_price = max(order_price, -parameters.market_price_cap)
+                    order_qmax = round(abs(slices_sizes_dictionary[slice_number].get_value(time)))
+                    order_qmin = 0
+                    if parameters.market == Product.RRActivation:
+                        complete_market_type = "RR"
+                    elif parameters.market == Product.MFRRActivation:
+                        complete_market_type = "MFRR"
+                    else:
+                        complete_market_type = "Other"
 
-                order_qmax = round(abs(slices_sizes_dictionary[slice_number].get_value(time)))
-                order_qmin = 0
-                if parameters.market == Product.RRActivation:
-                    complete_market_type = "RR"
-                elif parameters.market == Product.MFRRActivation:
-                    complete_market_type = "MFRR"
-                else:
-                    complete_market_type = "Other"
+                    is_agent_tso = True
 
-                is_agent_tso = True
+                    order_name = (
+                        str(control_block.name)
+                        + "_"
+                        + complete_market_type
+                        + "_"
+                        + utils.datetime_to_instance_name_string(time)[11:16]
+                        + "_"
+                        + utils.datetime_to_instance_name_string(time + parameters.temporal.timestep)[11:16]
+                        + "_mFRR_alt_"
+                        + str(slice_number)
+                    )
 
-                order_name = (
-                    str(control_block.name)
-                    + "_"
-                    + complete_market_type
-                    + "_"
-                    + utils.datetime_to_instance_name_string(time)[11:16]
-                    + "_"
-                    + utils.datetime_to_instance_name_string(time + parameters.temporal.timestep)[11:16]
-                    + "_mFRR_alt_"
-                    + str(slice_number)
-                )
-
-                order = Order(
-                    name=order_name,
-                    execution_date=parameters.temporal.execution_date,
-                    start_date=time,
-                    end_date=time + parameters.temporal.timestep,
-                    product=parameters.market,
-                    order_type=order_type,
-                    price=order_price,
-                    qmin=order_qmin,
-                    qmax=order_qmax,
-                    is_agent_tso=is_agent_tso,
-                    market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
-                )
-                dataset.bsp_order.append(order)
+                    order = Order(
+                        name=order_name,
+                        execution_date=parameters.temporal.execution_date,
+                        start_date=time,
+                        end_date=time + parameters.temporal.timestep,
+                        product=parameters.market,
+                        order_type=order_type,
+                        price=order_price,
+                        qmin=order_qmin,
+                        qmax=order_qmax,
+                        is_agent_tso=is_agent_tso,
+                        market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
+                    )
+                    dataset.bsp_order.append(order)
 
         if volume_uncertainty:
             for alpha in alpha_list:
@@ -356,7 +322,6 @@ def compute_mfrr_alt_pricing(
                 else:
                     order_type = OrderType.Sell
 
-                # Order price
                 order_price = round(
                     stack_costs_dictionary[alpha].get_value(time) / stack_energy_dictionary[alpha].get_value(time), 2
                 )

@@ -7,13 +7,17 @@ This file is part of the ATLAS project.
 
 import math
 
+from pendulum import DateTime
+
 import atlas.config as cfg
-from atlas import AbstractTimeseries, Timeseries
+from atlas import Timeseries
 from atlas.modules.balancing_markets_tso_orders import utils
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
 
-def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters: TSOOrdersParameters):
+def basic_slice_creation(
+    total_needs_timeseries: Timeseries, parameters: TSOOrdersParameters
+) -> tuple[dict[float, Timeseries], dict[float, Timeseries], dict[float, Timeseries], dict[float, list[DateTime]]]:
     """
     Function creating slices with no volume risk aversion.
     Create slices according to the maximum slice size parameter.
@@ -23,10 +27,10 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
     the negative parts are treated separately.
     """
 
-    balancing_needs_dictionary = {}
-    stack_energy_dictionary = {}
-    slices_sizes_dictionary = {}
-    extremum_times_dictionary = {}
+    balancing_needs_dictionary: dict[int, Timeseries] = {}
+    stack_energy_dictionary: dict[int, Timeseries] = {}
+    slices_sizes_dictionary: dict[int, Timeseries] = {}
+    extremum_times_dictionary: dict[int, list[DateTime]] = {}
     slice_number = 0
     positive_needs_timeseries = Timeseries.from_timeseries(total_needs_timeseries)
     negative_needs_timeseries = Timeseries.from_timeseries(total_needs_timeseries)
@@ -80,9 +84,9 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
                 extremum_times_dictionary[slice_number] = current_minimum_times
 
                 # Create a timeseries storing the size of needs for each time step for the current slice
-                slices_sizes_dictionary[slice_number] = Timeseries.from_timeseries(negative_needs_timeseries)
-                for time in slices_sizes_dictionary[slice_number]:
-                    slices_sizes_dictionary[slice_number].set_value(time, 0)
+                slices_sizes_dictionary[slice_number] = Timeseries.from_timeseries(
+                    negative_needs_timeseries, default_value=0
+                )
 
                 # Compute the value that will be subtracted from negative_needs_timeseries for times
                 # when the current_minimum is reached, according to.pricing_slices_size
@@ -123,7 +127,6 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
 
         if abs(current_maximum) / pricing_slices_size >= 10:
             pricing_slices_size = int(math.ceil(abs(current_maximum) / 1000.0) * 100)
-
             cfg.logger.warning(
                 f"The slices size was too small for market at {str(parameters.temporal.execution_date)}. \nIt was adjusted to {str(pricing_slices_size)}"
             )
@@ -152,9 +155,9 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
                 extremum_times_dictionary[slice_number] = current_maximum_times
 
                 # Create a timeseries storing the size of needs for each time step for the current slice
-                slices_sizes_dictionary[slice_number] = Timeseries.from_timeseries(positive_needs_timeseries)
-                for time in slices_sizes_dictionary[slice_number]:
-                    slices_sizes_dictionary[slice_number].set_value(time, 0)
+                slices_sizes_dictionary[slice_number] = Timeseries.from_timeseries(
+                    positive_needs_timeseries, default_value=0
+                )
 
                 # Compute the value that will be subtracted from positive_needs_timeseries for times
                 # when the current_maximum is reached, according to.pricing_slices_size
@@ -180,7 +183,9 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
     return balancing_needs_dictionary, stack_energy_dictionary, slices_sizes_dictionary, extremum_times_dictionary
 
 
-def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters: TSOOrdersParameters):
+def volume_uncertainty_slice_creation(
+    total_needs_timeseries: Timeseries, parameters: TSOOrdersParameters
+) -> tuple[dict[float, Timeseries], dict[float, Timeseries]]:
     """
     Function creating slices with volume risk aversion considered
     Takes as input the timeseries of balancing needs total_needs_timeseries,
@@ -195,21 +200,18 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
     f = open(parameters.tso_error_quantiles)
     csv_lines = f.readlines()
     f.close()
-    linear_reg_slopes = {}
-    linear_reg_intersects = {}
+    linear_reg_slopes: dict[float, float] = {}
+    linear_reg_intersects: dict[float, float] = {}
 
-    for line_enum, line in enumerate(csv_lines):
-        if line_enum == 0:
-            continue
-
-        line_values = line.split(";")
-        linear_reg_slopes[float(line_values[0].replace(",", "."))] = float(line_values[1].replace(",", "."))
-        linear_reg_intersects[float(line_values[0].replace(",", "."))] = float(line_values[2].replace(",", "."))
+    for line in csv_lines[1:]:  # skip header
+        x, slope, intersect = (float(v.replace(",", ".")) for v in line.split(";"))
+        linear_reg_slopes[x] = slope
+        linear_reg_intersects[x] = intersect
 
     alpha_list = sorted(linear_reg_slopes.keys())
 
-    quantiles_dictionary = {}
-    slices_sizes_dictionary = {}
+    quantiles_dictionary: dict[float, Timeseries] = {}
+    slices_sizes_dictionary: dict[float, Timeseries] = {}
 
     end_date = parameters.temporal.end_date - parameters.temporal.timestep
     for alpha in alpha_list:
@@ -236,7 +238,7 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
         if total_needs_timeseries.get_value(time) > 0 and (
             total_needs_timeseries.get_value(time) * linear_reg_slopes[0.1] + linear_reg_intersects[0.1] >= 0
         ):
-            for alpha_enum, alpha in enumerate(alpha_list):
+            for alpha_idx, alpha in enumerate(alpha_list):
                 # For alpha = 0.01, slice size is 0
                 if alpha == 0.01:
                     continue
@@ -251,7 +253,7 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
                     continue
 
                 # Regular case
-                alpha_prev = alpha_list[alpha_enum - 1]
+                alpha_prev = alpha_list[alpha_idx - 1]
                 slices_sizes_dictionary[alpha].set_value(
                     time, linear_reg_intersects[alpha] - linear_reg_intersects[alpha_prev]
                 )
@@ -259,7 +261,7 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
         elif total_needs_timeseries.get_value(time) < 0 and (
             total_needs_timeseries.get_value(time) * linear_reg_slopes[0.9] + linear_reg_intersects[0.9] <= 0
         ):
-            for alpha_enum, alpha in enumerate(alpha_list):
+            for alpha_idx, alpha in enumerate(alpha_list):
                 # For alpha = 0.99, slice size is 0
                 if alpha == 0.99:
                     continue
@@ -274,7 +276,7 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
                     continue
 
                 # Regular case
-                alpha_next = alpha_list[alpha_enum + 1]
+                alpha_next = alpha_list[alpha_idx + 1]
                 slices_sizes_dictionary[alpha].set_value(
                     time, linear_reg_intersects[alpha] - linear_reg_intersects[alpha_next]
                 )
@@ -283,7 +285,7 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
             alpha_switch_1 = 0
             alpha_switch_2 = 0
 
-            for alpha_enum, alpha in enumerate(alpha_list):
+            for alpha_idx, alpha in enumerate(alpha_list):
                 if alpha == 0.01:
                     slices_sizes_dictionary[alpha].set_value(
                         time, linear_reg_intersects[alpha] - linear_reg_intersects[0.1]
@@ -297,8 +299,8 @@ def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries
                     continue
 
                 # Regular alphas. Find the slice where needs switch from negative to positive values, and store them in switch variables
-                alpha_prev = alpha_list[alpha_enum - 1]
-                alpha_next = alpha_list[alpha_enum + 1]
+                alpha_prev = alpha_list[alpha_idx - 1]
+                alpha_next = alpha_list[alpha_idx + 1]
                 if (
                     total_needs_timeseries.get_value(time) * linear_reg_slopes[alpha] + linear_reg_intersects[alpha] < 0
                 ) and (
