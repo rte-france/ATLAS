@@ -38,11 +38,6 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description="Size (MW) of pricing slices used during pricing computation.",
     )
 
-    voll: int = Field(
-        26000,
-        description="Value of Lost Load (€/MWh).",
-    )
-
     tso_forecast_error_quantiles: Path | None = Field(
         None,
         description="CSV containing forecast error quantiles for volume uncertainty pricing.",
@@ -63,26 +58,6 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description='Default pricing type ("AtAllCosts", "FrBM", or "mFRR").',
     )
 
-    frbm_available_quantity_percentage: float = Field(
-        1.0,
-        description="Percentage of BSP available power assumed available on the Balancing Mechanism.",
-    )
-
-    frbm_pricing_available_units: str = Field(
-        "All",
-        description='Units assumed always available for Balancing Mechanism simulations. Use ";" as separator or "All".',
-    )
-
-    frbm_pricing_available_technologies: str = Field(
-        "All",
-        description='Technologies assumed available for Balancing Mechanism simulations. Use ";" as separator or "All".',
-    )
-
-    frbm_redispatch_penalty: int = Field(
-        5000,
-        description="Penalty (€/MWh) applied to avoid economic redispatch.",
-    )
-
     use_res_forecasts: bool = Field(
         True,
         description="Use latest RES forecasts instead of latest measured output.",
@@ -94,7 +69,7 @@ class TSOOrdersParameters(AbstractModuleParameters):
     )
 
     lp_output_folder: str = Field(
-        "TSO_orders",
+        "TSOBalancingOrders",
         description="Output folder for LP files in debug mode.",
     )
 
@@ -103,17 +78,17 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description="Activated power below this threshold (MW) is considered zero.",
     )
 
-    frbm_ev_allowed: bool = Field(
-        False,
-        description="Whether Electric Vehicles are allowed in the Balancing Mechanism.",
-    )
-
-    frbm_spillage_penalty: int = Field(
-        100,
-        description="Penalty applied to unwanted generation spillage.",
-    )
-
     included_control_blocks: str = Field(
         "All",
         description='List of control blocks separated by ";" ("All" or "None" allowed).',
+    )
+
+    mfrr_alternative_prices_spread: Path | None = Field(
+        None,
+        description="CSV containing price spreads for the mFRR alternative pricing strategy.",
+    )
+
+    tso_error_quantiles: Path | None = Field(
+        None,
+        description="CSV containing price spreads for the mFRR alternative pricing strategy.",
     )
