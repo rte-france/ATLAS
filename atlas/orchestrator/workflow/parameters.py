@@ -21,6 +21,13 @@ from atlas.validators import UniqueNamedList
 class WorkflowParameters(AbstractOrchestratorParameters):
     steps: UniqueNamedList[Step]
 
+    @model_validator(mode="after")
+    def hooks_target_steps_only(self) -> WorkflowParameters:
+        for hook in self.hooks:
+            if hook.at is not None and hook.at.task is not None:
+                raise ValueError(f"Hook {hook.name!r}: a workflow has no task, its hooks can only target a 'step'")
+        return self
+
 
 class Step(BaseModel):
     """Definition of a single step
