@@ -13,9 +13,9 @@ from atlas.modules.balancing_markets_tso_orders import utils
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
 
-# Function creating slices with no volume risk aversion
 def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters: TSOOrdersParameters):
     """
+    Function creating slices with no volume risk aversion.
     Create slices according to the maximum slice size parameter.
     When possible, all slices are constructed to be at the maximum size.
     However, the priority is to create slices of the same size across all time steps.
@@ -23,16 +23,11 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
     the negative parts are treated separately.
     """
 
-    # Setup useful dictionaries
     balancing_needs_dictionary = {}
     stack_energy_dictionary = {}
     slices_sizes_dictionary = {}
     extremum_times_dictionary = {}
-
-    # Initialize the slice_number
     slice_number = 0
-
-    # Divide the need timeseries between its negative and positive values
     positive_needs_timeseries = Timeseries.from_timeseries(total_needs_timeseries)
     negative_needs_timeseries = Timeseries.from_timeseries(total_needs_timeseries)
 
@@ -81,7 +76,7 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
                 # Compute the total energy of the current stack
                 stack_energy_dictionary[slice_number] = negative_needs_timeseries * parameters.temporal.timestep.hours
 
-                # Store the current maximum times in extremum_times_dictionary
+                # Store the current minimum times in extremum_times_dictionary
                 extremum_times_dictionary[slice_number] = current_minimum_times
 
                 # Create a timeseries storing the size of needs for each time step for the current slice
@@ -98,9 +93,8 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
                 else:
                     substracted_value = min(pricing_slices_size, abs(current_minimum - second_minimum))
 
-                # Remove a slice from the need TimeSeries for times when the current_maximum is reached
+                # Remove a slice from the need TimeSeries for times when the current_minimum is reached
                 for time in current_minimum_times:
-                    # Remove a slice from the need TimeSeries for times when the current_maximum is reached
                     negative_needs_timeseries.set_value(
                         time, negative_needs_timeseries.get_value(time) + substracted_value
                     )
@@ -173,7 +167,6 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
 
                 # Remove a slice from the need TimeSeries for times when the current_maximum is reached
                 for time in current_maximum_times:
-                    # Remove a slice from the need TimeSeries for times when the current_maximum is reached
                     positive_needs_timeseries.set_value(
                         time, positive_needs_timeseries.get_value(time) - substracted_value
                     )
@@ -184,13 +177,12 @@ def basic_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters:
                     positive_needs_timeseries, "maximum"
                 )
 
-    # Return results
     return balancing_needs_dictionary, stack_energy_dictionary, slices_sizes_dictionary, extremum_times_dictionary
 
 
-# Function creating slices with volume risk aversion considered
 def volume_uncertainty_slice_creation(total_needs_timeseries: AbstractTimeseries, parameters: TSOOrdersParameters):
     """
+    Function creating slices with volume risk aversion considered
     Takes as input the timeseries of balancing needs total_needs_timeseries,
     and returns dictionaries containing:
     _ The quantiles associated with total_needs_timeseries balancing forecasts,
