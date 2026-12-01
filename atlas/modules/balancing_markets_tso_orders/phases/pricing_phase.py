@@ -31,19 +31,19 @@ class PricingPhase:
             for time in balancing_time_frame:
                 total_need = total_needs_timeseries.get_value(time)
 
-                if total_need > 1:
-                    market_area = self.dataset.get_market_area_from_control_block(control_block)
-                    order_price = self.parameters.market_price_cap
-                    order_type = OrderType.Buy
-                    order_qmax = round(total_need)
-                    order_qmin = 0
+                if total_need < 0 or total_need > 1:
+                    upward = total_need > 1
+                    order_price = self.parameters.market_price_cap if upward else -self.parameters.market_price_cap
+                    order_type = OrderType.Buy if upward else OrderType.Sell
+                    order_qmax = round(total_need) if upward else abs(total_need)
+
                     if self.parameters.market == Product.RRActivation:
                         complete_market_type = "RR"
                     elif self.parameters.market == Product.MFRRActivation:
                         complete_market_type = "MFRR"
                     else:
                         complete_market_type = "Other"
-                    is_agent_tso = True
+
                     order_name = (
                         str(control_block.name)
                         + "_"
@@ -63,52 +63,10 @@ class PricingPhase:
                             product=self.parameters.market,
                             order_type=order_type,
                             price=order_price,
-                            qmin=order_qmin,
+                            qmin=0,
                             qmax=order_qmax,
-                            is_agent_tso=is_agent_tso,
-                            market_area=market_area,
-                            # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
-                        )
-                        self.dataset.bsp_order.append(order)
-
-                elif total_need < 0:
-                    market_area = self.dataset.get_market_area_from_control_block(control_block)
-
-                    order_price = -self.parameters.market_price_cap
-                    order_type = OrderType.Sell
-                    order_qmax = abs(total_need)
-                    order_qmin = 0
-                    if self.parameters.market == Product.RRActivation:
-                        complete_market_type = "RR"
-                    elif self.parameters.market == Product.MFRRActivation:
-                        complete_market_type = "MFRR"
-                    else:
-                        complete_market_type = "Other"
-
-                    is_agent_tso = True
-                    order_name = (
-                        str(control_block.name)
-                        + "_"
-                        + complete_market_type
-                        + "_"
-                        + utils.datetime_to_instance_name_string(time)[11:16]
-                        + "_"
-                        + utils.datetime_to_instance_name_string(time + self.parameters.temporal.timestep)[11:16]
-                    )
-
-                    if order_qmax > self.parameters.allowed_round_off_error:
-                        order = Order(
-                            name=order_name,
-                            execution_date=self.parameters.temporal.execution_date,
-                            start_date=time,
-                            end_date=time + self.parameters.temporal.timestep,
-                            product=self.parameters.market,
-                            order_type=order_type,
-                            price=order_price,
-                            qmin=order_qmin,
-                            qmax=order_qmax,
-                            is_agent_tso=is_agent_tso,
-                            market_area=market_area,
+                            is_agent_tso=True,
+                            market_area=self.dataset.get_market_area_from_control_block(control_block),
                             # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                         )
                         self.dataset.bsp_order.append(order)
