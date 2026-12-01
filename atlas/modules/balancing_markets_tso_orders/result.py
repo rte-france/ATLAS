@@ -11,5 +11,5 @@ from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParam
 
 
 class TSOOrdersResult(ModuleResult[TSOOrdersParameters]):
-    def __init__(self, input_dataset: TSOOrdersInputDataset, parameters: TSOOrdersParameters) -> None:
+    def __init__(self, input_dataset: TSOOrdersInputDataset) -> None:
         self.parameters: TSOOrdersParameters = input_dataset.parameters
