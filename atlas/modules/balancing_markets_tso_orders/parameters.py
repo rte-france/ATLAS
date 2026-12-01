@@ -43,11 +43,6 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description="CSV containing forecast error quantiles for volume uncertainty pricing.",
     )
 
-    mfrr_alternative_prices_spread: Path | None = Field(
-        None,
-        description="CSV containing price spreads for the mFRR alternative pricing strategy.",
-    )
-
     day_ahead_execution_hour: int = Field(
         12,
         description="Hour at which the Day-Ahead Market is run.",
@@ -78,9 +73,9 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description="Activated power below this threshold (MW) is considered zero.",
     )
 
-    included_control_blocks: str = Field(
+    included_control_blocks: set[str] | None = Field(
         "All",
-        description='List of control blocks separated by ";" ("All" or "None" allowed).',
+        description='List of control blocks separated by ";". Set to None for All control blocks',
     )
 
     mfrr_alternative_prices_spread: Path | None = Field(
