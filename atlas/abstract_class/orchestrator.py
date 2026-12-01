@@ -9,7 +9,7 @@ from atlas.abstract_class.dataset import AbstractDataset
 from atlas.abstract_class.job import AbstractJob
 from atlas.abstract_class.orchestrator_parameters import AbstractOrchestratorParameters
 from atlas.config import logger
-from atlas.custom_errors import WorkflowJobError
+from atlas.custom_errors import InputLoaderError, WorkflowJobError
 from atlas.io_utils.parameters import ContextParameters, RunPaths
 from atlas.orchestrator.current_input_state import CurrentInputState
 from atlas.orchestrator.handler.cis_handler import CISHandler
@@ -125,7 +125,6 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         if self.parameters.create_job_snapshots:
             cis.create_snapshot(f"{self.__class__.__name__}_input")
             logger.debug(f"Created initial {self.__class__.__name__} snapshot")
-
         last_executed_job = None
         computed_first_job_index = self.parameters.compute_first_job_index(self.jobs_count)
         for job_idx, job in enumerate(self.jobs):
@@ -143,24 +142,10 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
             try:
                 self._execute_job(job, cis)
                 last_executed_job = job
-            except WorkflowJobError as e:
-                logger.error(f"'{job}' failed: {e}")
-                if self.parameters.rollback_on_job_failure:
-                    logger.error(f"Current Input State automatically rolled back to state before '{job}'")
-                if self.parameters.create_job_snapshots:
-                    logger.info(f"Available snapshots: {cis.list_snapshots()}")
-                raise
             except Exception as e:
-                logger.error(f"'{job}' failed: {e}")
-                if self.parameters.rollback_on_job_failure:
-                    logger.error(f"Current Input State automatically rolled back to state before '{job}'")
-                if self.parameters.create_job_snapshots:
-                    logger.info(f"Available snapshots: {cis.list_snapshots()}")
-                raise WorkflowJobError(
-                    f"{self.__class__.__name__} failed at job '{job}'",
-                    job_name=job.name,
-                    cis=cis,
-                ) from e
+                self.orchestrator_job_error_handler(error=e, job=job, job_idx=job_idx, cis=cis)
+
+                raise
 
             logger.info(f"Finishing job :'{job.name}'")
 
@@ -172,6 +157,18 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
             export_dir = self.parameters.resolve_path(self.parameters.output_dir) / f"{export_name}-output"
             logger.info(f"Exporting final {self.__class__.__name__.lower()} state to {export_dir.resolve()}")
             cis.to_directory(export_dir)
+            logger.info(
+                f"Exporting final {self.__class__.__name__.lower()} state to {self.parameters.resolve_path(self.parameters.output_dir)}"
+            )
+            try:
+                cis.to_directory(
+                    self.parameters.resolve_path(self.parameters.output_dir)
+                    / f"{self.__class__.__name__.lower()}_output"
+                )
+
+            except InputLoaderError:  # Issue when exporting dataset, this issue is not treated yet
+                logger.error("Failed to export final Current Input State")
+                raise
 
         logger.info(f"{self.__class__.__name__} '{self.parameters.name}' completed successfully")
 
@@ -193,27 +190,102 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         :type cis: CurrentInputState
         """
         input_dataset = cis.get_data(copy=True)
-
-        with timer() as t:
-            try:
+        base_error_message = f"{self.__class__.__name__} failed at job '{job}'"
+        try:
+            with timer() as t:
+                error_message = base_error_message + " during module execution"
                 job.run(input_dataset)
-            except Exception as e:
-                raise WorkflowJobError(
-                    f"{self.__class__.__name__} failed at job '{job}' during module execution",
-                    job_name=job.name,
-                    cis=cis,
-                    input_dataset=input_dataset,
-                ) from e
-        logger.info(f"'{job.name}' completed in {t()} seconds")
+            logger.info(f"'{job.name}' completed in {t()} seconds")
 
-        result = job.result
+            result = job.result
+            if result is None:
+                error_message = base_error_message + ": did not produce a result"
+                raise RuntimeError(f"{job} did not produce a result")
 
-        if not result:
-            raise RuntimeError(f"{job} did not produce a result")
+            logger.debug("Applying all change sets to the current input state")
+            # CISHandler will use transaction internally based on rollback_on_job_failure parameter
+            error_message = base_error_message + ": unable to apply changes"
+            CISHandler.apply(result.change_sets, cis, rollback_on_error=self.parameters.rollback_on_job_failure)
 
-        logger.debug("Applying all change sets to the current input state")
-        # CISHandler will use transaction internally based on rollback_on_job_failure parameter
-        CISHandler.apply(result.change_sets, cis, rollback_on_error=self.parameters.rollback_on_job_failure)
+            if job.parameters.export.export_dataset:
+                error_message = base_error_message + ": unable to export changes"
+                # if it fails here, the cis is already modified -> not the input one, but its export will fail anyway
+                cis.to_directory(RunPaths(self.parameters.resolve_path(job.parameters.export.run_dir)).dataset)
 
-        if job.parameters.export.export_dataset:
-            cis.to_directory(RunPaths(self.parameters.resolve_path(job.parameters.export.run_dir)).dataset)
+        except Exception as e:
+            error_message = error_message + f": {type(e).__name__}"
+            raise WorkflowJobError(
+                message=error_message,
+                job_name=job.name,
+                cis=cis,
+                input_dataset=cis.get_data(copy=True),
+            ) from e
+
+    def orchestrator_job_error_handler(
+        self, error: Exception, job: AbstractJob, job_idx: int, cis: CurrentInputState
+    ) -> None:
+        """Handles job failure in an orchestrator: Exports orchestrator parameters with parameter to restart it where it stopped;
+        Exports module parameters and module input dataset for debug; Writes the relaunch command in the log
+
+        :param error: The error raised in job execution
+        :type error: Exception
+        :param job: The job to execute
+        :type job: AbstractJob
+        :param job_idx: The failed job index
+        :type job_idx: int
+        :param cis: The current input state
+        :type cis: CurrentInputState
+        """
+        if self.parameters.rollback_on_job_failure:
+            logger.info(f"Current Input State automatically rolled back to state before '{job}'")
+        if self.parameters.create_job_snapshots:
+            logger.info(f"Available snapshots: {cis.list_snapshots()}")
+
+        job_name = job.name.strip("'")
+        debug_dir = (
+            self.parameters.resolve_path(self.parameters.output_dir) / "failed_job" / f"{job_name}_job_{job_idx + 1}"
+        )
+        debug_dataset_dir = debug_dir / "input_Dataset"
+        parameters_job = job.parameters
+        export_job_parameters_path = debug_dir / (job_name + "_parameters.yaml")
+
+        if isinstance(error, WorkflowJobError):
+            logger.error(
+                f"Job {job_idx + 1}: {job_name} failed due to : {type(error.__cause__).__name__}: {error.__cause__}"
+            )
+            orchestrator_error = error
+
+        else:
+            logger.error(f"Job {job_name} failed due to: {type(error).__name__}: {error}")
+            orchestrator_error = WorkflowJobError(
+                f"{self.__class__.__name__} failed at job '{job}', Other exception, error not from module",
+                job_name=job.name,
+                cis=cis,
+                input_dataset=cis.get_data(copy=True),
+            )
+
+        dataset_before_crashing = orchestrator_error.input_dataset
+        parameters = self.parameters.evolve(first_job_index=job_idx)
+
+        if dataset_before_crashing is None:
+            dataset_before_crashing = cis.get_data(copy=True)
+
+        try:
+            dataset_before_crashing.to_directory(debug_dataset_dir)
+            logger.warning(f"Exported input dataset of failing '{job.name}' to folder {debug_dir}")
+            parameters = parameters.evolve(dataset_path=debug_dataset_dir)
+            parameters_job.to_file(export_job_parameters_path)
+            relaunch_job_command = f"module relaunch command:\n atlas module run {job.module.__class__.__name__.removesuffix('Module')} --parameters {export_job_parameters_path} --dataset {debug_dataset_dir}"
+            orchestrator_error.add_note(relaunch_job_command)
+
+        except Exception as e:
+            # Issue when exporting dataset, this issue is not treated yet, can't relaunch module alone
+            logger.error(f"unable to export input dataset of failing job {job.name} due to {type(e).__name__}: {e}")
+
+        try:
+            parameters.to_file(debug_dir / (self.__class__.__name__ + "_parameters.yaml"))
+        except Exception as e:
+            logger.error(f"unable to export {self.__class__.__name__} parameters: {type(e).__name__}: {e}")
+
+        if orchestrator_error is not error:
+            raise orchestrator_error from error
