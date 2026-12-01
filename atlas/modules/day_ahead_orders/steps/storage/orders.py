@@ -150,7 +150,7 @@ def _price_calculation(
         # a unit that cannot discharge only ever formulates purchase orders
         return 0.0, max_purchase_price
 
-    min_sale_price = max(min_sale_price, 0.0)
+    min_sale_price = max(min_sale_price, 0.0) # TODO : à réévaluer plus tard. Plus généralement, il faudrait revoir la manière dont bid les actifs de stockage.
     max_purchase_price = max(max_purchase_price, 0.0)
 
     if not purchase_hours:
