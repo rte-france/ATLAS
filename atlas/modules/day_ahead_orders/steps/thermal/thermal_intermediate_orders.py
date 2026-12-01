@@ -361,7 +361,6 @@ class ThermalIntermediateLoadOrders(ThermalUnitOrders):
 
         # Here, we store orders in a dict since we have to extract them later on based on their name
         orders_dict: dict[str, OrderDAO] = {}
-        orders: list[OrderDAO] = []
         couplings: list[OrderCouplingDAO] = []
 
         # Extract relevant repeated info
@@ -378,13 +377,13 @@ class ThermalIntermediateLoadOrders(ThermalUnitOrders):
         # Exclude units that are offline or with an infeasible maximum_power
         if not unit.maximum_power.index:
             cfg.logger.warning(f"Equipment {unit.name} is unavailable for semi-peak (offline).")
-            return orders, couplings
+            return [], []
 
         local_pmax = unit.maximum_power.filter(self.orders_time)
         local_pmin = unit.minimum_power.filter(self.orders_time)
         if (local_pmax.min() == 0) or ((local_pmax - local_pmin).min() < 0):
             cfg.logger.warning(f"Equipment {unit.name} is unavailable for semi-peak (offline).")
-            return orders, couplings
+            return [], []
 
         if not unit.power:
             started_before = False
