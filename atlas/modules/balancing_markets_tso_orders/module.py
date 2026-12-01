@@ -59,7 +59,7 @@ class TSOOrdersModule(AbstractModule[TSOOrdersParameters, TSOOrdersInputDataset,
         )
 
         for control_block in input_dataset.control_block:
-            if parameters.included_control_blocks and control_block.name in parameters.included_control_blocks:
+            if control_block.name in parameters.included_control_blocks:
                 market_area = input_dataset.get_market_area_from_control_block(control_block)
 
                 if parameters.verbose:

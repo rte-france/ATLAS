@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import Field
 
 from atlas.abstract_class.parameters import AbstractModuleParameters
+from atlas.validators import InclusionList
 
 
 class TSOOrdersParameters(AbstractModuleParameters):
@@ -73,9 +74,9 @@ class TSOOrdersParameters(AbstractModuleParameters):
         description="Activated power below this threshold (MW) is considered zero.",
     )
 
-    included_control_blocks: set[str] | None = Field(
-        "All",
-        description='List of control blocks separated by ";". Set to None for All control blocks',
+    included_control_blocks: InclusionList = Field(
+        "all",
+        description='List of control blocks separated by ";". "all" is a possible value. NB: TSOs are associated with control blocks, hence this parameter.',
     )
 
     mfrr_alternative_prices_spread: Path | None = Field(
