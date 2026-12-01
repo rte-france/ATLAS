@@ -6,15 +6,19 @@ This file is part of the ATLAS project.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import atlas.config as cfg
+from atlas.custom_errors import EquipmentModelBuildError
 from atlas.modules.portfolio_optimisation.input_objects.portfolio import PortfolioPO
 from atlas.modules.portfolio_optimisation.steps import create_po_step
 from atlas.modules.portfolio_optimisation.utils.imbalance_price import estimate_imbalance_prices
 from atlas.solver.solver_interface import OptimisationModel
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pendulum import DateTime, Duration
 
     from atlas.modules.portfolio_optimisation.parameters import PortfolioOptimisationParameters
@@ -27,6 +31,23 @@ CONTRACT_DIFFERENCES = [
     "automated_contracted_diff_up",
     "automated_contracted_diff_down",
 ]
+
+
+@contextmanager
+def _naming_equipment(equipment_name: str, phase: str) -> Iterator[None]:
+    """
+    Re-raise any error of the wrapped block as an :class:`EquipmentModelBuildError` naming the equipment.
+
+    :param equipment_name: Name of the equipment whose model part is being built
+    :type equipment_name: str
+    :param phase: Building phase, e.g. ``"adding variables"``
+    :type phase: str
+    :raises EquipmentModelBuildError: if the wrapped block raises
+    """
+    try:
+        yield
+    except Exception as e:
+        raise EquipmentModelBuildError(equipment_name, phase, e) from e
 
 
 class PortfolioStep:
@@ -84,12 +105,14 @@ class PortfolioStep:
         self._add_contract_difference_variables(model, parameters, maximum_power)
 
         for step in self._equipment_steps:
-            step.add_variables(model, parameters)
+            with _naming_equipment(step.equipment.name, "adding variables"):
+                step.add_variables(model, parameters)
 
     def add_constraints(self, model: OptimisationModel, parameters: PortfolioOptimisationParameters) -> None:
         portfolio = self.portfolio
         for step in self._equipment_steps:
-            step.add_constraints(model, parameters)
+            with _naming_equipment(step.equipment.name, "adding constraints"):
+                step.add_constraints(model, parameters)
 
         for time in parameters.portfolio_time_window:
             cfg.logger.debug(f"Adding constraints for portfolio :{portfolio.name}")
@@ -106,7 +129,8 @@ class PortfolioStep:
         price_forecasts = {time: portfolio.get_price_forecast(time, parameters) or 0.0 for time in all_times}
 
         for step in self._equipment_steps:
-            step.add_objective(model, parameters, price_forecasts)
+            with _naming_equipment(step.equipment.name, "adding objective terms"):
+                step.add_objective(model, parameters, price_forecasts)
 
         for time in sorted(parameters.portfolio_time_window):
             cfg.logger.debug(f"Adding objective terms for portfolio :{portfolio.name} at time {time}")

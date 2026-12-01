@@ -115,6 +115,28 @@ class UnsuccessfulSolveError(SolverError):
         self.model_name = model_name
 
 
+class EquipmentModelBuildError(RuntimeError):
+    """Raised when the optimisation model part of an equipment cannot be built.
+
+    Names the equipment, so a failure while building a multi-equipment model can be traced back
+    without rerunning in debug mode. The original error is chained as ``__cause__``.
+
+    :param equipment_name: Name of the equipment whose model part failed
+    :type equipment_name: str
+    :param phase: Building phase that failed, e.g. ``"adding variables"``
+    :type phase: str
+    :param original_error: Error raised while building
+    :type original_error: Exception
+    """
+
+    def __init__(self, equipment_name: str, phase: str, original_error: Exception):
+        super().__init__(
+            f"Error while {phase} for equipment {equipment_name}: {type(original_error).__name__}: {original_error}"
+        )
+        self.equipment_name = equipment_name
+        self.phase = phase
+
+
 class UseContextError(RuntimeError):
     """Raised when a context cannot be resolved on an orchestrator's already-built
     steps/tasks against the new context.

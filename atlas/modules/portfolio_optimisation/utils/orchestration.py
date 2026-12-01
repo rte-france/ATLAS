@@ -134,7 +134,7 @@ def run_parallel(
             try:
                 result = future.result()
             except Exception as e:
-                raise RuntimeError(f"Error for portfolio {portfolio_name}") from e
+                raise RuntimeError(f"Error for portfolio {portfolio_name}: {e}") from e
             optimisation_results.append(result)
             cfg.logger.info(f"Completed optimization for: {portfolio_name}")
 
@@ -163,7 +163,7 @@ def run_sequential(
         try:
             result = optimise_single_portfolio(portfolio, parameters)
         except Exception as e:
-            raise RuntimeError(f"Error for portfolio {portfolio.name}") from e
+            raise RuntimeError(f"Error for portfolio {portfolio.name}: {e}") from e
         optimisation_results.append(result)
         cfg.logger.info(f"Completed optimization for: {result.name}")
 
