@@ -105,8 +105,8 @@ class AbstractOrchestratorParameters(Parameters):
         return self.base_path / path
 
     def compute_first_job_index(self, jobs_count: int) -> int:
-        """Return the index of the first job to execute, computed from ``skip_until``.
-        matches python negative indexing: if ``skip_until``=-1, the last job is started.
+        """Return the index of the first job to execute, computed from ``first_job_index``.
+        matches python negative indexing: if ``first_job_index``=-1, the last job is started.
         A positive value skips that many jobs from the start unless it's greater than the job count
 
         :param jobs_count: Total number of jobs of the orchestrator.
@@ -114,6 +114,8 @@ class AbstractOrchestratorParameters(Parameters):
         :return: Index of the first job to execute, between 0 and ``jobs_count``.
         :rtype: int
         """
-        if self.first_job_index >= 0:
-            return min(self.first_job_index, jobs_count)
-        return max(jobs_count + self.first_job_index, 0)
+        return (
+            min(self.first_job_index, jobs_count)
+            if self.first_job_index >= 0
+            else max(jobs_count + self.first_job_index, 0)
+        )
