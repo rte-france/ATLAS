@@ -39,7 +39,7 @@ class PriceForecastOrdersCreationParameters(AbstractModuleParameters):
     )
     default_exec_date: DateTime = Field(
         default_factory=lambda: DateTime("30/06/2023 23:50:00"),
-        description="FIXME MISSING DESCRIPTION.",
+        description="MISSING DESCRIPTION.", # FIXME
     )
     # Thermal parameters
     thermal_inelastic_price: float = Field(

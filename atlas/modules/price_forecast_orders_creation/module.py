@@ -8,6 +8,7 @@ from atlas.modules.price_forecast_orders_creation.result import PriceForecastOrd
 from atlas.modules.price_forecast_orders_creation.steps.abstract_step import AbstractOrderStep
 from atlas.modules.price_forecast_orders_creation.steps.non_dispatchable import NonDispatchableStep
 from atlas.modules.price_forecast_orders_creation.steps.storage import StorageStep
+from atlas.modules.price_forecast_orders_creation.steps.wind_pv import WindAndSolarStep
 
 
 class PriceForecastOrdersCreationModule(
