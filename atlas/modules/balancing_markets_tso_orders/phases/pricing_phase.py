@@ -1,10 +1,9 @@
 from pendulum import DateTime
 
 import atlas.config as cfg
-from atlas import ControlBlock, Order, Timeseries
+from atlas import ControlBlock, MarketArea, Order, Timeseries
 from atlas.enums import OrderType, Product, ReservesTypes
 from atlas.modules.balancing_markets_tso_orders import utils
-from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 from atlas.modules.balancing_markets_tso_orders.pricings import mfrr_alt_pricing
 
@@ -14,13 +13,18 @@ class PricingPhase:
     Price computation and Order instances creation
     """
 
-    def __init__(self, parameters: TSOOrdersParameters, dataset: TSOOrdersInputDataset):
+    def __init__(self, parameters: TSOOrdersParameters):
         self.parameters = parameters
-        self.dataset = dataset
 
     def compute(
-        self, control_block: ControlBlock, balancing_time_frame: list[DateTime], total_needs_timeseries: Timeseries
-    ):
+        self,
+        control_block: ControlBlock,
+        market_area: MarketArea,
+        balancing_time_frame: list[DateTime],
+        total_needs_timeseries: Timeseries,
+    ) -> list[Order]:
+        bsp_orders: list[Order] = []
+
         # For each time of the balancing_time_frame, compute the price according to the pricing_type parameter
         # Then, store the results in Order instances in the dataset
         if self.parameters.verbose:
@@ -66,15 +70,22 @@ class PricingPhase:
                             qmin=0,
                             qmax=order_qmax,
                             is_agent_tso=True,
-                            market_area=self.dataset.get_market_area_from_control_block(control_block),
+                            market_area=market_area,
                             # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                         )
-                        self.dataset.bsp_order.append(order)
+                        bsp_orders.append(order)
 
-        if control_block.alternative_type == ReservesTypes.mFRR:
-            mfrr_alt_pricing.compute_mfrr_alt_pricing(
-                self.dataset, control_block, total_needs_timeseries, self.parameters
+        elif control_block.alternative_type == ReservesTypes.mFRR:
+            bsp_orders.extend(
+                mfrr_alt_pricing.compute_mfrr_alt_pricing(
+                    control_block, market_area, total_needs_timeseries, self.parameters
+                )
             )
 
-        if control_block.alternative_type == ReservesTypes.aFRR:
+        elif control_block.alternative_type == ReservesTypes.aFRR:
             cfg.logger.error("aFRR market alternative is not implemented yet")
+
+        else:
+            cfg.logger.error(f"The market alternative '{control_block.alternative_type}' is not implemented yet")
+
+        return bsp_orders

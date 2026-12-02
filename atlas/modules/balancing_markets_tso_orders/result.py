@@ -5,11 +5,17 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
+from atlas import ControlBlock, Order, Timeseries
 from atlas.abstract_class.dataset import ModuleResult
-from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
+from atlas.orchestrator.change_set import ChangeSet
 
 
 class TSOOrdersResult(ModuleResult[TSOOrdersParameters]):
-    def __init__(self, input_dataset: TSOOrdersInputDataset) -> None:
-        self.parameters: TSOOrdersParameters = input_dataset.parameters
+    def __init__(self) -> None:
+        self.bsp_orders: dict[ControlBlock, Order] = {}
+        self.total_needs_timeseries: dict[ControlBlock, Timeseries] = {}
+
+        def build_change_sets(self) -> list[ChangeSet]:
+            # TODO
+            pass

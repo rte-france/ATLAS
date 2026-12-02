@@ -1,8 +1,8 @@
 from pendulum import DateTime
 
 import atlas.config as cfg
-from atlas import ControlBlock, Node, Order, Timeseries
-from atlas.enums import BusinessModelName, CouplingType, LoadType, OrderType, Product
+from atlas import ControlBlock, MarketArea, Node, Order, Timeseries
+from atlas.enums import BusinessModelName, CouplingType, LoadType, OrderType
 from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
@@ -13,9 +13,12 @@ class NeedComputationPhase:
         self.dataset = dataset
 
     def compute(
-        self, control_block: ControlBlock, balancing_time_frame: list[DateTime], end_date: DateTime
+        self,
+        control_block: ControlBlock,
+        market_area: MarketArea,
+        balancing_time_frame: list[DateTime],
+        end_date: DateTime,
     ) -> Timeseries:
-        market_area = self.dataset.get_market_area_from_control_block(control_block)
 
         if self.parameters.verbose:
             cfg.logger.info("Studied ControlBlock: " + str(control_block))
@@ -187,11 +190,5 @@ class NeedComputationPhase:
                         total_need = max(total_need, -bsp_orders_downward_sum)
 
                 total_needs_timeseries.set_value(time, total_need)
-
-        # Store the total_needs_timeseries in the output_marker
-        if self.parameters.market == Product.RRActivation:
-            control_block.rr_needs.add(total_needs_timeseries, self.parameters.temporal.execution_date)
-        if self.parameters.market == Product.MFRRActivation:
-            control_block.mfrr_needs.add(total_needs_timeseries, self.parameters.temporal.execution_date)
 
         return total_needs_timeseries

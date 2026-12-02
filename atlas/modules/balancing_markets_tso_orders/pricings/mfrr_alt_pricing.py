@@ -10,10 +10,9 @@ from itertools import pairwise
 import need_slices_creation
 
 import atlas.config as cfg
-from atlas import ControlBlock, Order, Timeseries
+from atlas import ControlBlock, MarketArea, Order, Timeseries
 from atlas.enums import OrderType, Product
 from atlas.modules.balancing_markets_tso_orders import utils
-from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
 
@@ -32,11 +31,13 @@ def find_current_price_range(balancing_needs: float, spread_dict: dict[float, fl
 
 
 def compute_mfrr_alt_pricing(
-    dataset: TSOOrdersInputDataset,
     control_block: ControlBlock,
+    market_area: MarketArea,
     total_needs_timeseries: Timeseries,
     parameters: TSOOrdersParameters,
-) -> None:
+) -> list[Order]:
+
+    bsp_orders: list[Order] = []
 
     stack_costs_dictionary: dict[float, Timeseries] = {}
     slices_prices_dictionary: dict[float, Timeseries] = {}
@@ -55,9 +56,6 @@ def compute_mfrr_alt_pricing(
         quantiles_dictionary, slices_sizes_dictionary = need_slices_creation.volume_uncertainty_slice_creation(
             total_needs_timeseries, parameters
         )
-
-    # --- Compute the price of each slice according to the mfrr_alternative_prices_spread csv
-    market_area = dataset.get_market_area_from_control_block(control_block)
 
     # Extract price spreads from the aforementioned csv
     f = open(parameters.mfrr_alternative_prices_spread)
@@ -304,7 +302,7 @@ def compute_mfrr_alt_pricing(
                         is_agent_tso=is_agent_tso,
                         market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                     )
-                    dataset.bsp_order.append(order)
+                    bsp_orders.append(order)
 
         if volume_uncertainty:
             for alpha in alpha_list:
@@ -369,4 +367,6 @@ def compute_mfrr_alt_pricing(
                     is_agent_tso=is_agent_tso,
                     market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                 )
-                dataset.bsp_order.append(order)
+                bsp_orders.append(order)
+
+    return bsp_orders
