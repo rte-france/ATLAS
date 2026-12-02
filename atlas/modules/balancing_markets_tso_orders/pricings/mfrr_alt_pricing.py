@@ -76,7 +76,7 @@ def compute_mfrr_alt_pricing(
 
     # Separate both cases of risk aversion
     if not volume_uncertainty:
-        for slice_number in balancing_needs_dictionary.keys():
+        for slice_number in balancing_needs_dictionary:
             slices_prices_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
             stack_costs_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
             stack_energy_dictionary[slice_number] = Timeseries.from_timeseries(total_needs_timeseries, default_value=0)
@@ -250,7 +250,7 @@ def compute_mfrr_alt_pricing(
     for time in total_needs_timeseries:
         # Separate both cases of risk aversion
         if not volume_uncertainty:
-            for slice_number in slices_sizes_dictionary.keys():
+            for slice_number in slices_sizes_dictionary:
                 if slices_sizes_dictionary[slice_number].get_value(time) != 0:
                     # Set all information required in the market order
                     if slices_sizes_dictionary[slice_number].get_value(time) > 0:

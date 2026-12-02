@@ -58,13 +58,13 @@ class NeedComputationPhase:
                         and bsp_order.start_date == self.parameters.temporal.start_date
                     ):
                         # First, deal with parent children orders, by spotting the parent
-                        if bsp_order in pc_orders_dict.keys():
+                        if bsp_order in pc_orders_dict:
                             qmax_maximum_in_children = max(
                                 [child_order.qmax for child_order in pc_orders_dict[bsp_order.name]]
                             )
 
                             if bsp_order.order_type == OrderType.Sell:
-                                if bsp_order.equipment.name in equipment_already_included_upward.keys():
+                                if bsp_order.equipment.name in equipment_already_included_upward:
                                     bsp_orders_upward_sum += (
                                         bsp_order.qmax + qmax_maximum_in_children
                                     ) - equipment_already_included_upward[bsp_order.equipment.name]
@@ -76,7 +76,7 @@ class NeedComputationPhase:
                                     bsp_orders_upward_sum += bsp_order.qmax + qmax_maximum_in_children
 
                             if bsp_order.order_type == OrderType.Buy:
-                                if bsp_order.equipment.name in equipment_already_included_downward.keys():
+                                if bsp_order.equipment.name in equipment_already_included_downward:
                                     bsp_orders_downward_sum += (
                                         bsp_order.qmax + qmax_maximum_in_children
                                     ) - equipment_already_included_downward[bsp_order.equipment.name]
@@ -92,7 +92,7 @@ class NeedComputationPhase:
                             continue
                         else:
                             if bsp_order.order_type == OrderType.Sell:
-                                if bsp_order.equipment.name in equipment_already_included_upward.keys():
+                                if bsp_order.equipment.name in equipment_already_included_upward:
                                     if bsp_order.qmax > equipment_already_included_upward[bsp_order.equipment.name]:
                                         bsp_orders_upward_sum += (
                                             bsp_order.qmax - equipment_already_included_upward[bsp_order.equipment.name]
@@ -103,7 +103,7 @@ class NeedComputationPhase:
                                     bsp_orders_upward_sum += bsp_order.qmax
 
                             if bsp_order.order_type == OrderType.Buy:
-                                if bsp_order.equipment.name in equipment_already_included_downward.keys():
+                                if bsp_order.equipment.name in equipment_already_included_downward:
                                     if bsp_order.qmax > equipment_already_included_downward[bsp_order.equipment.name]:
                                         bsp_orders_downward_sum += (
                                             bsp_order.qmax
