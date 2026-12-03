@@ -78,12 +78,3 @@ class MarketArea(BusinessModel):
     rr_activation_balance: AbstractTimeseries | None = None
     rr_activation_price: AbstractTimeseries | None = None
     total_id_balance: AbstractTimeseries | None = None
-
-    # fcr_procurement_up : AbstractTimeseries | float | None = None
-    # fcr_procurement_down : AbstractTimeseries | float | None = None
-    # afrr_procurement_up : AbstractTimeseries | float | None = None
-    # afrr_procurement_down : AbstractTimeseries | float | None = None
-    # mfrr_procurement_up : AbstractTimeseries | float | None = None
-    # mfrr_procurement_down : AbstractTimeseries | float | None = None
-    # rr_procurement_up : AbstractTimeseries | float | None = None
-    # rr_procurement_down : AbstractTimeseries | float | None = None

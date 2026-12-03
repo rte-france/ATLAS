@@ -5,7 +5,6 @@ from atlas.io_utils.atlas_dataset import AtlasDataset
 from atlas.io_utils.container import Container
 from atlas.modules.tso_reserve_procurement_orders.parameters import TSOReserveProcurementParameters
 from atlas.objects.market.market_area import MarketArea
-from atlas.objects.network_operator.control_block import ControlBlock
 from atlas.timing import generate_datetimes
 
 
@@ -19,9 +18,7 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
 
         control_block_names = sorted({market_area.control_block.name for market_area in self.market_areas.values()})
 
-        # bosser sur les control_blocks et pas les market_areas:
-        self.control_blocks: dict[str, ControlBlock] = self.get_control_blocks(input_data.control_block)
-
+        # maybe only a few market areas are concerned
         self.input_data = input_data.include_zones(control_block_names) if control_block_names else input_data
 
         # vais peut être en avoir besoin:
@@ -37,7 +34,3 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
             return {ma.name: ma for ma in market_areas}
 
         return {ma.name: ma for ma in market_areas if ma.name in self.parameters.market_area_names}
-
-    def get_control_blocks(self, control_blocks: Container[ControlBlock]) -> dict[str, ControlBlock]:
-        cb_names = {ma.control_block.name for ma in self.market_areas.values()}
-        return {cb.name: cb for cb in control_blocks if cb.name in cb_names}

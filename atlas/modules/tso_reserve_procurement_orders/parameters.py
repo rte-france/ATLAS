@@ -22,16 +22,21 @@ class TSOReserveProcurementParameters(AbstractModuleParameters):
     already in AbstractModuleParameter:
         timestamps (start date, end date, due date)
         export dataset
-
-
-
-
     """
 
-    # to change maybe
-    reserve_types: ReservesTypes = Field(
-        default_factory=list,  # me sort une emptylist?
+    reserve_types: list[ReservesTypes] = Field(
+        default_factory=list,
         description=("Type of reserve whose procurement orders will be made by TSOs"),
+    )
+
+    price_caps: dict[ReservesTypes, float] = Field(
+        default_factory=lambda: {
+            ReservesTypes.RR: 1e5,
+            ReservesTypes.FCR: 1e6,
+            ReservesTypes.aFRR: 1e5,
+            ReservesTypes.mFRR: 1e5,
+        },
+        description=("Price caps per reserve"),
     )
 
     market_area_names: str | list[str] = Field(
