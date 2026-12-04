@@ -2,7 +2,7 @@ from pendulum import DateTime
 
 import atlas.config as cfg
 from atlas import ControlBlock, MarketArea, Node, Order, Timeseries
-from atlas.enums import BusinessModelName, CouplingType, LoadType, OrderType
+from atlas.enums import CouplingType, LoadType, OrderType
 from atlas.modules.balancing_markets_tso_orders.input_dataset import TSOOrdersInputDataset
 from atlas.modules.balancing_markets_tso_orders.parameters import TSOOrdersParameters
 
@@ -124,50 +124,45 @@ class NeedComputationPhase:
             nodes_in_control_block: list[Node] = [n for n in self.dataset.nodes if n.control_block == control_block]
             # on Nodes, to identify the Equipments within the ControlBlock
             for node in nodes_in_control_block:
-                # TODO
-                equipments_in_node = node.GetChildren("Equipment")
+                loads, wind_solar, others = self.dataset.get_equipment_groups_from_node(node)
 
                 # on Equipments within the node, to extract the forecasted power
-                for equipment in equipments_in_node:
+                for equipment in loads:
                     # Compute the projected power of the equipment for the studied time
                     # The MaximumPowerForecast is only taken as reference for the main load equipment of each node
-                    if equipment.Class == BusinessModelName.LOAD:
-                        if equipment.LoadType in [LoadType.POWER_TO_GAS, LoadType.OTHER_NON_DISPATCHABLE_LOAD]:
-                            forecasted_power = Timeseries.from_values(
-                                self.parameters.temporal.start_date, self.parameters.temporal.timestep, equipment.power
-                            ).get_value(time)
-                        else:
-                            forecasted_power = equipment.maximum_power_forecast.get_forecast(
-                                self.parameters.temporal.execution_date,
-                                self.parameters.temporal.start_date,
-                                self.parameters.temporal.end_date,
-                            ).get_value(time)
+                    if equipment.load_type in [LoadType.POWER_TO_GAS, LoadType.OTHER_NON_DISPATCHABLE_LOAD]:
+                        forecasted_power = Timeseries.from_values(
+                            self.parameters.temporal.start_date, self.parameters.temporal.timestep, equipment.power
+                        ).get_value(time)
                     else:
-                        if equipment.Class in [BusinessModelName.WIND, "Photovoltaic"]:
-                            if self.parameters.use_res_forecasts:
-                                forecasted_power = equipment.maximum_power_forecast.get_forecast(
-                                    self.parameters.temporal.execution_date,
-                                    self.parameters.temporal.start_date,
-                                    self.parameters.temporal.end_date,
-                                ).get_value(time)
-                            else:
-                                forecasted_power = equipment.power.get_forecast(
-                                    self.parameters.temporal.execution_date,
-                                    self.parameters.temporal.start_date,
-                                    self.parameters.temporal.end_date,
-                                ).get_value(time)
-                        else:
-                            forecasted_power = equipment.power.get_forecast(
-                                self.parameters.temporal.execution_date,
-                                self.parameters.temporal.start_date,
-                                self.parameters.temporal.end_date,
-                            ).get_value(time)
+                        forecasted_power = equipment.maximum_power_forecast.get_forecast(
+                            self.parameters.temporal.execution_date,
+                            self.parameters.temporal.start_date,
+                            self.parameters.temporal.end_date,
+                        ).get_value(time)
+                    total_load = total_load + forecasted_power
 
-                    # Add the forecasted_power_timeseries to the corresponding total timeseries (that can either be load or production)
-                    if str(equipment.Class) == BusinessModelName.LOAD:
-                        total_load = total_load + forecasted_power
+                for equipment in wind_solar:
+                    if self.parameters.use_res_forecasts:
+                        forecasted_power = equipment.maximum_power_forecast.get_forecast(
+                            self.parameters.temporal.execution_date,
+                            self.parameters.temporal.start_date,
+                            self.parameters.temporal.end_date,
+                        ).get_value(time)
                     else:
-                        total_production = total_production + forecasted_power
+                        forecasted_power = equipment.power.get_forecast(
+                            self.parameters.temporal.execution_date,
+                            self.parameters.temporal.start_date,
+                            self.parameters.temporal.end_date,
+                        ).get_value(time)
+                    total_production = total_production + forecasted_power
+                for equipment in others:
+                    forecasted_power = equipment.power.get_forecast(
+                        self.parameters.temporal.execution_date,
+                        self.parameters.temporal.start_date,
+                        self.parameters.temporal.end_date,
+                    ).get_value(time)
+                    total_production = total_production + forecasted_power
 
                 # Compute the total need for the ControlBlock, and store it in the total timeseries
                 # Load is represented as negative production in ATLAS. Hence, we take its absolute value for the following computation
