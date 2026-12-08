@@ -16,7 +16,7 @@ from unittest.mock import Mock
 import pendulum
 import pytest
 
-from atlas.enums import ThermalStrategy
+from atlas.enums import StorageType, ThermalStrategy
 from atlas.math.timeseries import Timeseries
 from atlas.modules.portfolio_optimisation.input_objects.hydro import HydroPO
 from atlas.modules.portfolio_optimisation.input_objects.load import LoadPO
@@ -26,6 +26,7 @@ from atlas.modules.portfolio_optimisation.input_objects.storage import StoragePO
 from atlas.modules.portfolio_optimisation.input_objects.thermal import ThermalPO
 from atlas.modules.portfolio_optimisation.input_objects.wind import WindPO
 from atlas.modules.portfolio_optimisation.utils.manual_activation import (
+    _calculate_new_energy_value,
     _should_skip_equipment,
     is_excluded_market_area,
     is_excluded_technology,
@@ -259,3 +260,52 @@ class TestShouldSkipEquipment:
         params = _mock_params(use_forecast=False, allowed_round_off_error=0.01)
         for cls in (StoragePO, HydroPO, LoadPO, OtherNonDispatchablePO):
             assert _should_skip_equipment(_mock(cls), Timeseries(), params) is True
+
+
+class TestCalculateNewEnergyValueDisplacement:
+    """Stock evolution of a storage unit with a cumulative ``displacement_energy``."""
+
+    T1 = pendulum.datetime(2024, 1, 1, 1)
+
+    def _storage(self, displacement: list[float] | None) -> Mock:
+        storage = _mock(StoragePO)
+        storage.storage_type = StorageType.PUMPED_HYDRAULIC_STORAGE
+        storage.charge_efficiency = 0.8
+        storage.discharge_efficiency = 0.5
+        storage.displacement_energy = _ts(displacement) if displacement is not None else None
+        return storage
+
+    def _params(self) -> Mock:
+        params = _mock_params()
+        params.temporal.timestep = pendulum.duration(hours=1)
+        return params
+
+    def test_no_displacement_keeps_power_only_balance(self):
+        new_energy = _calculate_new_energy_value(self._storage(None), self.T1, 100.0, _ts([0.0, 10.0]), self._params())
+        assert new_energy == pytest.approx(100.0 - 10.0 / 0.5)
+
+    def test_empty_displacement_is_ignored(self):
+        storage = self._storage(None)
+        storage.displacement_energy = Timeseries()
+        new_energy = _calculate_new_energy_value(storage, self.T1, 100.0, _ts([0.0, 10.0]), self._params())
+        assert new_energy == pytest.approx(100.0 - 10.0 / 0.5)
+
+    def test_positive_increment_removes_energy(self):
+        # EV driving: cumulative series increasing by 15 over the timestep
+        new_energy = _calculate_new_energy_value(
+            self._storage([5.0, 20.0]), self.T1, 100.0, _ts([0.0, 0.0]), self._params()
+        )
+        assert new_energy == pytest.approx(85.0)
+
+    def test_negative_increment_adds_energy(self):
+        # Open PHS inflows: cumulative series decreasing by 30 over the timestep
+        new_energy = _calculate_new_energy_value(
+            self._storage([-10.0, -40.0]), self.T1, 100.0, _ts([0.0, -20.0]), self._params()
+        )
+        assert new_energy == pytest.approx(100.0 + 20.0 * 0.8 + 30.0)
+
+    def test_constant_displacement_has_no_effect(self):
+        new_energy = _calculate_new_energy_value(
+            self._storage([-50.0, -50.0]), self.T1, 100.0, _ts([0.0, 0.0]), self._params()
+        )
+        assert new_energy == pytest.approx(100.0)

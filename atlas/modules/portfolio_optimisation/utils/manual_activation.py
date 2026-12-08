@@ -454,6 +454,11 @@ def _calculate_new_energy_value(
     """
     Calculate new energy value based on power and efficiency.
 
+    For storage units carrying a ``displacement_energy`` (cumulative series), its increment over
+    the timestep is subtracted from the stock, as in the optimal dispatch level evolution: a
+    positive increment is energy leaving the stock (EV driving), a negative one is energy
+    entering it (inflows of an open pumped hydro storage).
+
     :param equipment: Storage or hydro equipment instance
     :type equipment: StoragePO | HydroPO
     :param time: Current time
@@ -482,7 +487,14 @@ def _calculate_new_energy_value(
         else:  # Charging
             efficiency = equipment.charge_efficiency
 
-        return previous_energy - power_value * time_factor_hours * efficiency
+        displacement_delta = 0.0
+        # None or empty series: no displacement, consistent with StorageDispatch
+        if equipment.displacement_energy:
+            displacement_delta = equipment.displacement_energy.get_value(
+                time
+            ) - equipment.displacement_energy.get_value(time - parameters.temporal.timestep)
+
+        return previous_energy - power_value * time_factor_hours * efficiency - displacement_delta
 
     else:
         return previous_energy - power_value * time_factor_hours
