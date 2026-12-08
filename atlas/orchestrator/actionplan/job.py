@@ -8,8 +8,10 @@ This file is part of the ATLAS project.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic_extra_types.pendulum_dt import DateTime
 
@@ -21,6 +23,9 @@ from atlas.io_utils.utils import deep_update
 from atlas.orchestrator.actionplan.parameters import Task, TaskModule, TaskWorkflow
 from atlas.orchestrator.job_reference import TaskRef
 from atlas.orchestrator.workflow.workflow import Workflow, WorkflowParameters
+
+if TYPE_CHECKING:
+    from atlas.orchestrator.hook.hook import Hook
 
 
 class ActionPlanJob(AbstractJob):
@@ -54,8 +59,15 @@ class TaskIterationPriority:
 class TaskJobsGenerator(ABC):
     """Generator associated to a Task to generate jobs based on an iteration number."""
 
-    def __init__(self, task: Task):
+    def __init__(self, task: Task, hooks: Sequence[Hook] = ()):
+        """
+        :param task: Task the jobs are generated for.
+        :type task: Task
+        :param hooks: Hooks of the action plan; each generated job gets the ones that apply to it.
+        :type hooks: Sequence[Hook]
+        """
         self._task: Task = task
+        self._hooks: Sequence[Hook] = hooks
 
     def concurrent_with(self, task: Task) -> bool:
         """Return true if given task and this generator task have the same priority and, at some point, have to be executed with the same execution."""
@@ -88,7 +100,11 @@ class TaskJobsGenerator(ABC):
         """
         if not self.is_valid_iteration(iteration):
             return None
-        return self._build_jobs(iteration)
+        jobs = self._build_jobs(iteration)
+        execution_date = self.execution_date(iteration)
+        for job in jobs:
+            job.attach_hooks(hook for hook in self._hooks if hook.applies_to(job.task, job.step, execution_date))
+        return jobs
 
     @abstractmethod
     def _build_jobs(self, iteration: int) -> list[AbstractJob]:
@@ -117,8 +133,14 @@ class TaskJobsGenerator(ABC):
 
 
 class ModuleTaskJobsGenerator(TaskJobsGenerator):
-    def __init__(self, task: TaskModule, parameters: AbstractModuleParameters, root_run_dir: Path):
-        super().__init__(task)
+    def __init__(
+        self,
+        task: TaskModule,
+        parameters: AbstractModuleParameters,
+        root_run_dir: Path,
+        hooks: Sequence[Hook] = (),
+    ):
+        super().__init__(task, hooks)
         if task.module is None:
             raise AttributeError(f"Task {task.name} must have a module.")
 
@@ -160,8 +182,14 @@ class ModuleTaskJobsGenerator(TaskJobsGenerator):
 
 
 class WorkflowTaskJobsGenerator(TaskJobsGenerator):
-    def __init__(self, task: TaskWorkflow, parameters: WorkflowParameters, root_run_dir: Path):
-        super().__init__(task)
+    def __init__(
+        self,
+        task: TaskWorkflow,
+        parameters: WorkflowParameters,
+        root_run_dir: Path,
+        hooks: Sequence[Hook] = (),
+    ):
+        super().__init__(task, hooks)
         if task.workflow is None:
             raise AttributeError(f"Task {task.name} must have a workflow.")
         self.parameters: WorkflowParameters = parameters
