@@ -189,10 +189,10 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
     def _execute_job(self, job: AbstractJob, cis: CurrentInputState):
         """Execute a single job, with its hooks.
 
-        The ``before`` hooks run first, each one seeing the changes of the previous ones; one of them can change the
-        job parameters or skip the job. The job then runs on a copy of the state, and the ``after`` hooks can replace
-        its change sets before they are applied. With ``rollback_on_job_failure``, a failure restores the state from
-        before the first hook.
+        Like the module, each hook receives a copy of the current state and returns change sets, applied before the
+        next hook runs. The ``before`` hooks run first; one of them can change the job parameters or skip the job.
+        The ``after`` hooks run on the state produced by the job. With ``rollback_on_job_failure``, a failure
+        restores the state from before the first hook.
 
         :param job: The job to execute
         :type job: AbstractJob
@@ -224,7 +224,7 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         """
         for hook in job.hooks_before:
             logger.info(f"Running hook {hook.name!r} before '{job.name}'")
-            hook_result = hook.run(HookContext(job.name, job.task, job.step, job.parameters, cis.get_data(copy=False)))
+            hook_result = hook.run(HookContext(job.name, job.task, job.step, job.parameters, cis.get_data(copy=True)))
             if hook_result.parameters is not None:
                 job.parameters = hook_result.parameters
             if hook_result.change_sets:
@@ -252,15 +252,16 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         if not result:
             raise RuntimeError(f"{job} did not produce a result")
 
-        change_sets = result.change_sets
+        logger.debug("Applying all change sets to the current input state")
+        CISHandler.apply(result.change_sets, cis, rollback_on_error=False, undo_log=undo_log)
+
         for hook in job.hooks_after:
             logger.info(f"Running hook {hook.name!r} after '{job.name}'")
             hook_result = hook.run(
-                HookContext(job.name, job.task, job.step, job.parameters, cis.get_data(copy=False), list(change_sets))
+                HookContext(
+                    job.name, job.task, job.step, job.parameters, cis.get_data(copy=True), list(result.change_sets)
+                )
             )
-            if hook_result.change_sets is not None:
-                change_sets = hook_result.change_sets
-
-        logger.debug("Applying all change sets to the current input state")
-        CISHandler.apply(change_sets, cis, rollback_on_error=False, undo_log=undo_log)
+            if hook_result.change_sets:
+                CISHandler.apply(hook_result.change_sets, cis, rollback_on_error=False, undo_log=undo_log)
         return True

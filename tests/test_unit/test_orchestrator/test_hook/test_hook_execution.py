@@ -114,9 +114,9 @@ def hooks(seen: dict[str, Any]) -> None:
     def look(ctx: HookContext) -> None:
         seen.setdefault("look", []).append((_names(ctx.dataset), ctx.change_sets))
 
-    @hook("replace")
-    def replace(ctx: HookContext, name: str) -> HookResult:
-        return HookResult(change_sets=[*(ctx.change_sets or []), _add(name)])
+    @hook("mutate")
+    def mutate(ctx: HookContext) -> None:
+        ctx.dataset.control_block.add(ControlBlock(name="mutated"))
 
     @hook("broken")
     def broken(ctx: HookContext) -> None:
@@ -166,34 +166,33 @@ def test_skip_stops_the_job_and_its_next_hooks_but_keeps_the_hook_changes(tmp_pa
     assert _names(cis.data) == ["from_skip", "initial"]
 
 
-def test_after_hook_reads_the_state_before_the_job_changes_and_gets_them(tmp_path: Path, seen: dict[str, Any]):
+def test_after_hook_reads_the_state_produced_by_the_job_and_gets_its_change_sets(tmp_path: Path, seen: dict[str, Any]):
     module_change_sets: list[ChangeSet] = [_add("from_module")]
     job = _job(_Module(module_change_sets), [_declare("look", "after")])
 
     cis = _run(tmp_path, job)
 
-    assert seen["look"] == [(["initial"], module_change_sets)]
+    assert seen["look"] == [(["from_module", "initial"], module_change_sets)]
     assert _names(cis.data) == ["from_module", "initial"]
 
 
-def test_after_hooks_replace_the_change_sets_in_turn(tmp_path: Path):
-    job = _job(
-        _Module([_add("from_module")]),
-        [_declare("replace", "after", name="one"), _declare("replace", "after", name="two")],
-    )
+def test_after_hooks_add_their_change_sets_in_turn(tmp_path: Path, seen: dict[str, Any]):
+    job = _job(_Module([_add("from_module")]), [_declare("add", "after", name="one"), _declare("look", "after")])
 
     cis = _run(tmp_path, job)
 
-    assert _names(cis.data) == ["from_module", "initial", "one", "two"]
+    assert seen["add"] == [["from_module", "initial"]]
+    assert seen["look"][0][0] == ["from_module", "initial", "one"]
+    assert _names(cis.data) == ["from_module", "initial", "one"]
 
 
-def test_after_hook_can_drop_the_job_change_sets(tmp_path: Path):
-    hook("drop")(lambda ctx: HookResult(change_sets=[]))
-    job = _job(_Module([_add("from_module")]), [_declare("drop", "after")])
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_hook_receives_a_copy_of_the_state(tmp_path: Path, when: str):
+    job = _job(_Module([_add("from_module")]), [_declare("mutate", when)])
 
     cis = _run(tmp_path, job)
 
-    assert _names(cis.data) == ["initial"]
+    assert _names(cis.data) == ["from_module", "initial"]
 
 
 @pytest.mark.parametrize(("rollback", "expected"), [(True, ["initial"]), (False, ["first", "initial"])])

@@ -24,7 +24,8 @@ class HookContext:
     """
     What a hook receives about the job it runs before or after.
 
-    The hook reads the dataset but never modifies it: it writes only through the change sets it returns.
+    Like a module, the hook receives a copy of the current state and changes it only through the change sets it
+    returns.
 
     :param job_name: Name of the job.
     :type job_name: str
@@ -34,10 +35,10 @@ class HookContext:
     :type step: StepRef | None
     :param parameters: Parameters the module of the job runs with.
     :type parameters: AbstractModuleParameters
-    :param dataset: Current state, read only: before the job, with the changes of the previous ``before`` hooks;
-        after the job, before the change sets of the job are applied.
+    :param dataset: Copy of the current state, with the changes of the previous hooks; after the job, it includes
+        the changes of the job.
     :type dataset: AtlasDataset
-    :param change_sets: Change sets of the job, as left by the previous ``after`` hooks; ``None`` before the job.
+    :param change_sets: Change sets of the job, already applied; ``None`` before the job.
     :type change_sets: list[ChangeSet] | None
     """
 
@@ -63,8 +64,8 @@ class HookResult:
     """
     What a hook returns; a hook returning ``None`` changes nothing.
 
-    :param change_sets: ``before``: change sets applied before the job, which the job then sees; ``after``: change
-        sets replacing the ones of the job. ``None`` changes nothing.
+    :param change_sets: Change sets applied right after the hook, which the next hooks and, before the job, the job
+        then see.
     :type change_sets: list[ChangeSet] | None
     :param parameters: ``before`` only: parameters the job runs with instead of its own.
     :type parameters: AbstractModuleParameters | None
