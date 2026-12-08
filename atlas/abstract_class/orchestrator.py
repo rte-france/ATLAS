@@ -12,7 +12,8 @@ from atlas.config import logger
 from atlas.custom_errors import WorkflowJobError
 from atlas.io_utils.parameters import ContextParameters, RunPaths
 from atlas.orchestrator.current_input_state import CurrentInputState
-from atlas.orchestrator.handler.cis_handler import CISHandler
+from atlas.orchestrator.handler.cis_handler import CISHandler, UndoLog
+from atlas.orchestrator.hook.context import HookContext
 from atlas.timing import timer
 from atlas.tracing import StepRecord, model_to_metadata, step
 
@@ -142,7 +143,8 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
 
             try:
                 self._execute_job(job, cis)
-                last_executed_job = job
+                if job.result is not None:  # a job skipped by a hook has no result
+                    last_executed_job = job
             except WorkflowJobError as e:
                 logger.error(f"'{job}' failed: {e}")
                 if self.parameters.rollback_on_job_failure:
@@ -185,13 +187,52 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         metadata=lambda self, job, cis: model_to_metadata(job.parameters),
     )
     def _execute_job(self, job: AbstractJob, cis: CurrentInputState):
-        """Execute a single job.
+        """Execute a single job, with its hooks.
+
+        The ``before`` hooks run first, each one seeing the changes of the previous ones; one of them can change the
+        job parameters or skip the job. The job then runs on a copy of the state, and the ``after`` hooks can replace
+        its change sets before they are applied. With ``rollback_on_job_failure``, a failure restores the state from
+        before the first hook.
 
         :param job: The job to execute
         :type job: AbstractJob
         :param cis: The current input state
         :type cis: CurrentInputState
         """
+        undo_log = UndoLog(cis) if self.parameters.rollback_on_job_failure else None
+        try:
+            executed = self._run_job_and_hooks(job, cis, undo_log)
+        except Exception:
+            if undo_log is not None:
+                undo_log.rollback()
+            raise
+
+        if executed and job.parameters.export.export_dataset:
+            cis.to_directory(RunPaths(self.parameters.resolve_path(job.parameters.export.run_dir)).dataset)
+
+    def _run_job_and_hooks(self, job: AbstractJob, cis: CurrentInputState, undo_log: UndoLog | None) -> bool:
+        """Run the ``before`` hooks, the job and the ``after`` hooks of *job*, recording the changes in *undo_log*.
+
+        :param job: The job to execute
+        :type job: AbstractJob
+        :param cis: The current input state
+        :type cis: CurrentInputState
+        :param undo_log: Undo log recording every change, ``None`` when nothing is rolled back.
+        :type undo_log: UndoLog | None
+        :return: False if a hook skipped the job, True otherwise.
+        :rtype: bool
+        """
+        for hook in job.hooks_before:
+            logger.info(f"Running hook {hook.name!r} before '{job.name}'")
+            hook_result = hook.run(HookContext(job.name, job.task, job.step, job.parameters, cis.get_data(copy=False)))
+            if hook_result.parameters is not None:
+                job.parameters = hook_result.parameters
+            if hook_result.change_sets:
+                CISHandler.apply(hook_result.change_sets, cis, rollback_on_error=False, undo_log=undo_log)
+            if hook_result.skip:
+                logger.info(f"'{job.name}' skipped by hook {hook.name!r}")
+                return False
+
         input_dataset = cis.get_data(copy=True)
 
         with timer() as t:
@@ -211,9 +252,15 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         if not result:
             raise RuntimeError(f"{job} did not produce a result")
 
-        logger.debug("Applying all change sets to the current input state")
-        # CISHandler will use transaction internally based on rollback_on_job_failure parameter
-        CISHandler.apply(result.change_sets, cis, rollback_on_error=self.parameters.rollback_on_job_failure)
+        change_sets = result.change_sets
+        for hook in job.hooks_after:
+            logger.info(f"Running hook {hook.name!r} after '{job.name}'")
+            hook_result = hook.run(
+                HookContext(job.name, job.task, job.step, job.parameters, cis.get_data(copy=False), list(change_sets))
+            )
+            if hook_result.change_sets is not None:
+                change_sets = hook_result.change_sets
 
-        if job.parameters.export.export_dataset:
-            cis.to_directory(RunPaths(self.parameters.resolve_path(job.parameters.export.run_dir)).dataset)
+        logger.debug("Applying all change sets to the current input state")
+        CISHandler.apply(change_sets, cis, rollback_on_error=False, undo_log=undo_log)
+        return True

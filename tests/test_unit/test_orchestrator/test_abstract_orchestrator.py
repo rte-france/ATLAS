@@ -19,6 +19,7 @@ from atlas.io_utils.parameters import ContextParameters
 from atlas.orchestrator.actionplan.action_plan import ActionPlan
 from atlas.orchestrator.actionplan.job import TaskJobsGenerator
 from atlas.orchestrator.actionplan.parameters import ActionPlanParameters
+from atlas.orchestrator.handler.cis_handler import UndoLog
 from atlas.orchestrator.workflow.workflow import Workflow
 from tests.test_unit.test_orchestrator.orchestrator_factory import (
     ConcreteOrchestrator,
@@ -184,8 +185,10 @@ class TestOrchestratorExecute:
 
             orchestrator.execute()
 
-        # Default rollback_on_job_failure is True
-        mock_apply.assert_called_once_with([mock_change_set], mock_cis_instance, rollback_on_error=True)
+        # Default rollback_on_job_failure is True: the change sets are recorded into the job's undo log
+        mock_apply.assert_called_once()
+        assert mock_apply.call_args.args == ([mock_change_set], mock_cis_instance)
+        assert isinstance(mock_apply.call_args.kwargs["undo_log"], UndoLog)
 
     def test_execute_save_last_step_output(self, tmp_path, orchestrator_builder):
         mock_output = MockOutPutBuilder().build()
