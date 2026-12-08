@@ -16,6 +16,9 @@ from atlas.abstract_class.parameters import AbstractModuleParameters
 from atlas.io_utils.atlas_dataset import AtlasDataset
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from atlas.orchestrator.hook.hook import Hook
     from atlas.orchestrator.job_reference import StepRef, TaskRef
 
 
@@ -50,6 +53,8 @@ class AbstractJob:
         self.name: str = name
         self.task: TaskRef | None = task
         self.step: StepRef | None = step
+        self.hooks_before: list[Hook] = []
+        self.hooks_after: list[Hook] = []
         self.module = module()
         if isinstance(parameters, AbstractModuleParameters):
             self.parameters = parameters
@@ -65,6 +70,19 @@ class AbstractJob:
         :return: A ModuleResult, or None if the job has not been executed yet.
         """
         return self._result
+
+    def attach_hooks(self, hooks: Iterable[Hook]) -> None:
+        """
+        Attach the hooks of an orchestrator enclosing the ones already attached: its ``before`` hooks run first,
+        its ``after`` hooks run last. Among the given hooks, a lower ``priority`` runs first, a missing one counts
+        as 0, and equal priorities keep the given order.
+
+        :param hooks: Hooks to attach, already selected for this job.
+        :type hooks: Iterable[Hook]
+        """
+        ordered = sorted(hooks, key=lambda hook: hook.priority or 0)
+        self.hooks_before = [hook for hook in ordered if hook.when == "before"] + self.hooks_before
+        self.hooks_after = self.hooks_after + [hook for hook in ordered if hook.when == "after"]
 
     def run(self, input_dataset: AtlasDataset) -> None:
         """

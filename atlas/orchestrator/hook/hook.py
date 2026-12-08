@@ -7,10 +7,13 @@ This file is part of the ATLAS project.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 from pydantic_extra_types.pendulum_dt import DateTime
+
+if TYPE_CHECKING:
+    from atlas.orchestrator.job_reference import StepRef, TaskRef
 
 
 class HookPosition(BaseModel):
@@ -87,3 +90,30 @@ class Hook(BaseModel):
     priority: int | None = None
     dates: HookDates | None = None
     params: dict[str, Any] = Field(default_factory=dict)
+
+    def applies_to(self, task: TaskRef | None, step: StepRef | None, execution_date: DateTime) -> bool:
+        """Return whether this hook is attached to the job at the given position and execution date.
+
+        A hook targeting a ``task`` without a ``step`` is attached to a module task job, and, for a workflow task,
+        before its first step and after its last one.
+
+        :param task: Action plan task of the job, ``None`` outside an action plan.
+        :type task: TaskRef | None
+        :param step: Workflow step of the job, ``None`` for an action plan module task.
+        :type step: StepRef | None
+        :param execution_date: Execution date of the job.
+        :type execution_date: DateTime
+        :return: True if the hook runs before or after this job, as declared by its ``when``.
+        :rtype: bool
+        """
+        if self.dates is not None and not self.dates.from_ <= execution_date <= self.dates.until:
+            return False
+        if self.at is None:
+            return True
+        if self.at.task is not None and (task is None or task.name != self.at.task):
+            return False
+        if self.at.step is not None:
+            return step is not None and step.name == self.at.step
+        if step is None:
+            return True
+        return step.is_first if self.when == "before" else step.is_last
