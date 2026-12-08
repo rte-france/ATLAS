@@ -71,7 +71,7 @@ class IntradayPriceForecastModule(
             intraday_price_forecast = baseline_price + price_sensitivity_ratio * consumption_delta
             intraday_price_forecast = intraday_price_forecast.slice(
                 parameters.temporal.start_date, parameters.penultimate_date, inplace=False
-            ).clip(lower_bound=0.0)
+            )
 
             intraday_price_forecast = self._apply_price_caps(
                 intraday_price_forecast, market_area, time_window, parameters

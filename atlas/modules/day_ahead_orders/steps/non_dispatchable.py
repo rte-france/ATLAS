@@ -1,20 +1,20 @@
 """
 Copyright (c) 2025, RTE (www.rte-france.com)
-
+ 
 SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
-
+ 
 import atlas.config as cfg
 from atlas.enums import OrderType, Product
 from atlas.modules.day_ahead_orders.input_objects.order import OrderDAO
 from atlas.modules.day_ahead_orders.steps.abstract_step import AbstractOrderStep, StepResult
-
-
+ 
+ 
 class NonDispatchableStep(AbstractOrderStep):
     def formulate(self) -> StepResult:
         result = StepResult()
-
+ 
         for unit in self.dataset.other_non_dispatchable:
             if unit.maximum_power_forecast is None:
                 cfg.logger.warning(f"maximum_power_forecast is None for other_non_dispatchable {unit.name}")
@@ -25,20 +25,20 @@ class NonDispatchableStep(AbstractOrderStep):
                     self.parameters.penultimate_date,
                     self.parameters.temporal.timestep,
                 )
-
+ 
                 if not formulated_volume:
                     cfg.logger.debug(
                         f"No maximum_power_forecast available for {unit.name}, hence no order is formulated"
                     )
                     continue
-
+ 
                 if unit.da_sell_submitted_volume is None:
                     unit.da_sell_submitted_volume = formulated_volume
                 else:
                     unit.da_sell_submitted_volume = unit.da_sell_submitted_volume.add_on_union(
                         formulated_volume, inplace=False
                     )
-
+ 
                 for t in self.orders_time:
                     qmax = formulated_volume.get_value(t)
                     if qmax == 0:
@@ -64,5 +64,5 @@ class NonDispatchableStep(AbstractOrderStep):
                             end_date=t + self.parameters.temporal.timestep,  # type: ignore [arg-type]
                         )
                     )
-
+ 
         return result
