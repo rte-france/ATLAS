@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 from pydantic_extra_types.pendulum_dt import DateTime
 
+from atlas.custom_errors import HookError
+from atlas.orchestrator.hook.context import HookContext, HookResult
+from atlas.orchestrator.hook.registry import get_hook
+
 if TYPE_CHECKING:
     from atlas.orchestrator.job_reference import StepRef, TaskRef
 
@@ -117,3 +121,33 @@ class Hook(BaseModel):
         if step is None:
             return True
         return step.is_first if self.when == "before" else step.is_last
+
+    def run(self, context: HookContext) -> HookResult:
+        """Call the registered hook function with *context* and the declared ``params``.
+
+        :param context: What the hook receives about its job.
+        :type context: HookContext
+        :raises HookError: if the hook is not registered, fails, returns something else than a ``HookResult`` or
+            ``None``, or returns parameters or a skip after the job, or parameters of another type than the job's.
+        :return: What the hook returned, an empty result for ``None``.
+        :rtype: HookResult
+        """
+        function = get_hook(self.hook)
+        try:
+            result = function(context, **self.params)
+        except Exception as exc:
+            raise HookError(
+                f"Hook {self.name!r} ({self.hook!r}) failed {self.when} {context.job_name!r}: {exc}"
+            ) from exc
+        if result is None:
+            return HookResult()
+        if not isinstance(result, HookResult):
+            raise HookError(f"Hook {self.name!r} returned {type(result).__name__}, expected HookResult or None")
+        if self.when == "after" and (result.parameters is not None or result.skip):
+            raise HookError(f"Hook {self.name!r} runs after its job: it cannot change its parameters nor skip it")
+        if result.parameters is not None and not isinstance(result.parameters, type(context.parameters)):
+            raise HookError(
+                f"Hook {self.name!r} returned {type(result.parameters).__name__} parameters, "
+                f"expected {type(context.parameters).__name__}"
+            )
+        return result
