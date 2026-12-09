@@ -2,6 +2,8 @@ from atlas import AtlasDataset, OtherNonDispatchable
 from atlas.abstract_class.dataset import AbstractDataset
 from atlas.modules.price_forecast_orders_creation.input_objects.hydro import HydroPFOC
 from atlas.modules.price_forecast_orders_creation.input_objects.load import LoadPFOC
+from atlas.modules.price_forecast_orders_creation.input_objects.portfolio import PortfolioPFOC
+from atlas.modules.price_forecast_orders_creation.input_objects.solar import SolarPFOC
 from atlas.modules.price_forecast_orders_creation.input_objects.storage import StoragePFOC
 from atlas.modules.price_forecast_orders_creation.input_objects.thermal import ThermalPFOC
 from atlas.modules.price_forecast_orders_creation.input_objects.wind import WindPFOC
@@ -18,3 +20,4 @@ class PriceForecastOrdersCreationInputDataset(AbstractDataset[PriceForecastOrder
         self.solar: list[SolarPFOC] = [SolarPFOC(**obj) for obj in input_data.solar]
         self.thermal: list[ThermalPFOC] = [ThermalPFOC(**obj) for obj in input_data.thermal]
         self.load: list[LoadPFOC] = [LoadPFOC(**obj) for obj in input_data.load]
+        self.portfolio: list[PortfolioPFOC] = [PortfolioPFOC(**obj) for obj in input_data.portfolio]
