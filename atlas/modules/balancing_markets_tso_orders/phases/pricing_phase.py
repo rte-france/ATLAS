@@ -23,7 +23,7 @@ class PricingPhase:
         balancing_time_frame: list[DateTime],
         total_needs_timeseries: Timeseries,
     ) -> list[Order]:
-        bsp_orders: list[Order] = []
+        orders: list[Order] = []
 
         # For each time of the balancing_time_frame, compute the price according to the pricing_type parameter
         # Then, store the results in Order instances in the dataset
@@ -73,10 +73,10 @@ class PricingPhase:
                             market_area=market_area,
                             # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                         )
-                        bsp_orders.append(order)
+                        orders.append(order)
 
         elif control_block.alternative_type == ReservesTypes.mFRR:
-            bsp_orders.extend(
+            orders.extend(
                 mfrr_alt_pricing.compute_mfrr_alt_pricing(
                     control_block, market_area, total_needs_timeseries, self.parameters
                 )
@@ -88,4 +88,4 @@ class PricingPhase:
         else:
             cfg.logger.error(f"The market alternative '{control_block.alternative_type}' is not implemented yet")
 
-        return bsp_orders
+        return orders

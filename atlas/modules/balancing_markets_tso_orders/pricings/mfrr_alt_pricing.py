@@ -37,7 +37,7 @@ def compute_mfrr_alt_pricing(
     parameters: TSOOrdersParameters,
 ) -> list[Order]:
 
-    bsp_orders: list[Order] = []
+    orders: list[Order] = []
 
     stack_costs_dictionary: dict[float, Timeseries] = {}
     slices_prices_dictionary: dict[float, Timeseries] = {}
@@ -302,7 +302,7 @@ def compute_mfrr_alt_pricing(
                         is_agent_tso=is_agent_tso,
                         market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                     )
-                    bsp_orders.append(order)
+                    orders.append(order)
 
         if volume_uncertainty:
             for alpha in alpha_list:
@@ -367,6 +367,6 @@ def compute_mfrr_alt_pricing(
                     is_agent_tso=is_agent_tso,
                     market_area=market_area,  # TODO remove this part when the Clearing is adapted to balancing markets (i.e. with TSO orders)
                 )
-                bsp_orders.append(order)
+                orders.append(order)
 
-    return bsp_orders
+    return orders

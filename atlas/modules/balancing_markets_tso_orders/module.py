@@ -77,11 +77,11 @@ class TSOOrdersModule(AbstractModule[TSOOrdersParameters, TSOOrdersInputDataset,
 
                 # Pricing phase
                 pricing_phase = PricingPhase(parameters)
-                bsp_orders: list[Order] = pricing_phase.compute(
+                orders: list[Order] = pricing_phase.compute(
                     control_block, market_area, balancing_time_frame, total_needs_timeseries
                 )
 
-                results.bsp_orders[control_block] = bsp_orders
+                results.orders[control_block] = orders
                 results.total_needs_timeseries[control_block] = total_needs_timeseries
 
         return results
