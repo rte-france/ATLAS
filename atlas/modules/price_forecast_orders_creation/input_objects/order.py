@@ -13,6 +13,6 @@ from atlas.objects.market.order import Order
 
 class OrderPFOC(Order):
     equipment: Equipment
-    execution_date: DateTime  # type:ignore[assignment]
-    start_date: DateTime  # type:ignore[assignment]
-    end_date: DateTime  # type:ignore[assignment]
+    execution_date: DateTime
+    start_date: DateTime
+    end_date: DateTime

@@ -30,7 +30,9 @@ class PriceForecastOrdersCreationResult(ModuleResult[PriceForecastOrdersCreation
         self.solar: list[SolarPFOC] = input_dataset.solar
         self.thermal: list[ThermalPFOC] = input_dataset.thermal
         self.load: list[LoadPFOC] = input_dataset.load
+        self.portfolio: list[PortfolioPFOC] = input_dataset.portfolio
 
+        self.thermal_demand: dict[str, AbstractTimeseries] = {}
         self.order: list[OrderPFOC] = []
         self.order_coupling: list[OrderCouplingPFOC] = []
 

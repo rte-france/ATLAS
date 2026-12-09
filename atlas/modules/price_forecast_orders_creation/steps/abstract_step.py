@@ -72,6 +72,9 @@ class AbstractOrderStep(ABC):
         name = equipment.Name + "_" + self.parameters.market + "_" + {time.format("DD_MM_YYYY_HH_mm_ss")} + suffix_name
         return OrderPFOC(
             name=name,
+            execution_date=self.parameters.temporal.execution_date,
+            start_date=time,
+            end_date=time + self.parameters.temporal.timestep,
             market_area=equipment.portfolio.market_area,
             portfolio=equipment.portfolio,
             equipment=equipment,
