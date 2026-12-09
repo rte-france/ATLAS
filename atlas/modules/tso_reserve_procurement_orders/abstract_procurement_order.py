@@ -42,7 +42,7 @@ class AbstractProcurementOrders:
     ) -> None:
         self.parameters: TSOReserveProcurementParameters = parameters
         self.dataset: TSOReserveProcurementOrdersInputDataset = input_dataset
-        self.price_cap: float | None = parameters.reserves_price_caps.get(self.reserve_type)
+        self.price_cap: float = parameters.reserves_price_caps[self.reserve_type]
 
     def get_procurement_orders(self) -> list[Order]:
         """Formulate the procurement orders of all control blocks for the reserve type.
@@ -60,7 +60,7 @@ class AbstractProcurementOrders:
                 reserve_needs = self.get_reserve_procurement_need(cb, direction)
 
                 for t in self.dataset.orders_time:
-                    reserve_needs_t = reserve_needs.get(t)
+                    reserve_needs_t = reserve_needs[t]
                     if reserve_needs_t > 0:
                         order_t = self.procurement_order_formulate(cb, reserve_needs_t, t, direction)
                         reserve_orders.append(order_t)
