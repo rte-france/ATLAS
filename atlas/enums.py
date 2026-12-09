@@ -124,6 +124,17 @@ class ComplementDirection(StrEnum):
     LesserThan = "LesserThan"
 
 
+class ReserveDirection(StrEnum):
+    """
+    Direction used in reserve procurements.
+    :cvar Up: Up needs
+    :cvar Down: down needs
+    """
+
+    Up = "Up"
+    Down = "Down"
+
+
 class CouplingType(StrEnum):
     """
     Type of coupling constraints between energy assets.

@@ -67,15 +67,15 @@ class ControlBlock(BusinessModel):
 
     alternative_type: ReservesTypes | None = None
     volume_uncertainty: bool | None = None
-    afrr_down_required: ForecastingMatrix | LazyForecastingMatrix | None = None
-    afrr_up_required: ForecastingMatrix | LazyForecastingMatrix | None = None
+    afrr_down_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
+    afrr_up_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
     balancing_mechanism_needs: ForecastingMatrix | LazyForecastingMatrix | None = None
-    mfrr_down_required: ForecastingMatrix | LazyForecastingMatrix | None = None
+    mfrr_down_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
     mfrr_needs: ForecastingMatrix | LazyForecastingMatrix | None = None
-    mfrr_up_required: ForecastingMatrix | LazyForecastingMatrix | None = None
-    rr_down_required: ForecastingMatrix | LazyForecastingMatrix | None = None
+    mfrr_up_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
+    rr_down_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
     rr_needs: ForecastingMatrix | LazyForecastingMatrix | None = None
-    rr_up_required: ForecastingMatrix | LazyForecastingMatrix | None = None
+    rr_up_required: ForecastingMatrix | LazyForecastingMatrix | float | None = None
     spilled_energy: ForecastingMatrix | LazyForecastingMatrix | None = None
     unsupplied_energy: ForecastingMatrix | LazyForecastingMatrix | None = None
     afrr_activation_costs: AbstractTimeseries | None = None
