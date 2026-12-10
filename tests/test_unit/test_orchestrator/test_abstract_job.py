@@ -4,6 +4,7 @@ import pytest
 
 from atlas import AtlasDataset
 from atlas.orchestrator.actionplan.job import ActionPlanJob
+from atlas.orchestrator.hook.hook import Hook
 from atlas.orchestrator.workflow.job import WorkflowJob
 from tests.test_unit.test_orchestrator.orchestrator_factory import ConcreteJob, MockModuleBuilder
 
@@ -86,3 +87,47 @@ class TestJobRun:
         job = job_builder("job", self.mock_class, {})
         with pytest.raises(RuntimeError, match="module crashed"):
             job.run(atlas_dataset)
+
+
+def _hook(name: str, when: str, priority: int | None = None) -> Hook:
+    return Hook.model_validate({"name": name, "hook": name, "when": when, "priority": priority})
+
+
+class TestJobHooks:
+    @pytest.fixture(autouse=True)
+    def set_up_job(self, job_builder):
+        self.job = job_builder("job", MagicMock(return_value=MockModuleBuilder().build()), {})
+
+    def test_job_has_no_hooks_by_default(self):
+        assert self.job.hooks_before == []
+        assert self.job.hooks_after == []
+
+    def test_attach_hooks_splits_before_and_after(self):
+        before, after = _hook("b", "before"), _hook("a", "after")
+
+        self.job.attach_hooks([after, before])
+
+        assert self.job.hooks_before == [before]
+        assert self.job.hooks_after == [after]
+
+    def test_lower_priority_runs_first_and_ties_keep_the_given_order(self):
+        late, first_tie, second_tie, early = (
+            _hook("late", "before", 5),
+            _hook("first_tie", "before"),
+            _hook("second_tie", "before", 0),
+            _hook("early", "before", -1),
+        )
+
+        self.job.attach_hooks([late, first_tie, second_tie, early])
+
+        assert self.job.hooks_before == [early, first_tie, second_tie, late]
+
+    def test_enclosing_hooks_wrap_the_attached_ones(self):
+        inner_before, inner_after = _hook("inner_before", "before"), _hook("inner_after", "after")
+        outer_before, outer_after = _hook("outer_before", "before", 10), _hook("outer_after", "after", -10)
+        self.job.attach_hooks([inner_before, inner_after])
+
+        self.job.attach_hooks([outer_before, outer_after])
+
+        assert self.job.hooks_before == [outer_before, inner_before]
+        assert self.job.hooks_after == [inner_after, outer_after]

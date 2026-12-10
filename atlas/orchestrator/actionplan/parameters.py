@@ -20,7 +20,6 @@ from pydantic_extra_types.pendulum_dt import DateTime
 from atlas.abstract_class.orchestrator_parameters import AbstractOrchestratorParameters
 from atlas.abstract_class.parameters import AbstractModuleParameters
 from atlas.custom_errors import DataQualityWarning
-from atlas.orchestrator.hook.hook import Hook
 from atlas.orchestrator.module_registry import ModuleRegistry
 from atlas.orchestrator.workflow.workflow import Workflow
 from atlas.validators import DurationField, UniqueNamedList
@@ -30,12 +29,9 @@ class ActionPlanParameters(AbstractOrchestratorParameters):
     """Parameters for the action plan.
     :param tasks: List of tasks to execute
     :type tasks: list[Task]
-    :param hooks: List of hooks in the workflow
-    :type hooks: list[Hook]
     """
 
     tasks: UniqueNamedList[TaskModule | TaskWorkflow]
-    hooks: list[Hook] = []
 
     @model_validator(mode="after")
     def concurrent_tasks(self) -> ActionPlanParameters:

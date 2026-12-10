@@ -47,6 +47,31 @@ class ActionPlan(AbstractOrchestrator[ActionPlanParameters, ActionPlanJob]):
         self._task_job_generators: list[TaskJobsGenerator] = []
         for task in self.parameters.tasks:
             self.add_task(task)
+        self._validate_hook_positions()
+
+    def _validate_hook_positions(self) -> None:
+        """Check that every hook targets an existing task and, for a ``step``, an existing step of a workflow task:
+        a hook targeting nothing would silently never run.
+
+        :raises ValueError: if a hook targets an unknown task or step, or a step of a module task.
+        """
+        steps_by_task: dict[str, set[str] | None] = {
+            task.name: {step.name for step in generator.parameters.steps}
+            if isinstance(generator, WorkflowTaskJobsGenerator)
+            else None
+            for task, generator in zip(self._raw_tasks, self._task_job_generators, strict=True)
+        }
+        for hook in self.parameters.hooks:
+            if hook.at is None:
+                continue
+            if hook.at.task is not None and hook.at.task not in steps_by_task:
+                raise ValueError(f"Hook {hook.name!r} targets an unknown task {hook.at.task!r}")
+            if hook.at.step is None:
+                continue
+            candidate_tasks = [hook.at.task] if hook.at.task is not None else list(steps_by_task)
+            if not any(hook.at.step in (steps_by_task[name] or ()) for name in candidate_tasks):
+                where = f"task {hook.at.task!r}" if hook.at.task is not None else "any workflow task"
+                raise ValueError(f"Hook {hook.name!r} targets a step {hook.at.step!r} that is not in {where}")
 
     def has_task_concurrent_with(self, task: Task) -> bool:
         """Return true if given task and a task from this action plan have the same priority and, at some point, have to be executed with the same execution."""
@@ -129,7 +154,7 @@ class ActionPlan(AbstractOrchestrator[ActionPlanParameters, ActionPlanJob]):
         else:
             task_parameters = self.parameters.context.apply_on_parameters(task.parameters)
 
-        return ModuleTaskJobsGenerator(task, task_parameters, root_run_dir)
+        return ModuleTaskJobsGenerator(task, task_parameters, root_run_dir, self.parameters.hooks)
 
     def _resolve_task_workflow(self, task: TaskWorkflow, root_run_dir: Path) -> WorkflowTaskJobsGenerator:
         """Resolve a task, that run a workflow, into its WorkflowTaskJobsGenerator
@@ -150,7 +175,7 @@ class ActionPlan(AbstractOrchestrator[ActionPlanParameters, ActionPlanJob]):
         else:
             task_parameters = self.parameters.context.apply_on_parameters(task.workflow.parameters)
 
-        return WorkflowTaskJobsGenerator(task, task_parameters, root_run_dir)
+        return WorkflowTaskJobsGenerator(task, task_parameters, root_run_dir, self.parameters.hooks)
 
     @property
     def jobs(self) -> Iterator[ActionPlanJob]:
