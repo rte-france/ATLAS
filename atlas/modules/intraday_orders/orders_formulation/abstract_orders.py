@@ -66,16 +66,17 @@ class AbstractOrdersFormulator[E: Equipment](ABC):
             else:
                 fm.add(ts, exec_date)
 
-        # total_id_*_submitted_volume is None until the first intraday session accumulates onto it
+        # total_id_*_submitted_volume is None until the first intraday session accumulates onto it.
+        # add_on_union (as in DayAheadOrders): in a multi-day replay, each day adds a new window.
         equipment.total_id_buy_submitted_volume = (
             buy_submitted_volume
             if equipment.total_id_buy_submitted_volume is None
-            else equipment.total_id_buy_submitted_volume + buy_submitted_volume
+            else equipment.total_id_buy_submitted_volume.add_on_union(buy_submitted_volume, inplace=False)
         )
         equipment.total_id_sell_submitted_volume = (
             sell_submitted_volume
             if equipment.total_id_sell_submitted_volume is None
-            else equipment.total_id_sell_submitted_volume + sell_submitted_volume
+            else equipment.total_id_sell_submitted_volume.add_on_union(sell_submitted_volume, inplace=False)
         )
 
         return orders, couplings
