@@ -13,6 +13,7 @@ from atlas.abstract_class.parameters import AbstractModuleParameters
 from atlas.common.optimal_dispatch.dispatch.thermal import ThermalDispatch
 from atlas.common.optimal_dispatch.input_objects.thermal import ThermalDispatchInput
 from atlas.io_utils.parameters import DateParameters
+from atlas.math.forecasting_matrix import ForecastingMatrix
 from atlas.math.timeseries import Timeseries
 from atlas.objects.market.market_area import MarketArea
 from atlas.objects.market_operator.portfolio import Portfolio
@@ -541,6 +542,26 @@ class TestThermalDispatchMinimumTimeConstraints:
         assert d._T_off == 3
         assert any("minimum_time_off" in c for c in model.constraints)
 
+    def test_stable_only_unit_constrains_the_step_before_the_window(
+        self, node, portfolio, power_ts, min_power_ts, model, parameters
+    ):
+        """The stable phase puts the previous step in the model, so the minimum times anchored on it apply."""
+        d = self._build(
+            node,
+            portfolio,
+            power_ts,
+            min_power_ts,
+            model,
+            parameters,
+            **REALISTIC_MIN_TIMES,
+            minimum_stable_power_duration=pendulum.duration(hours=3),
+        )
+        previous = str(parameters.temporal.start_date - parameters.temporal.timestep)
+
+        assert d.combination == 3
+        assert any(c.startswith("minimum_time_on_th_unit_") and c.endswith(previous) for c in model.constraints)
+        assert any(c.startswith("minimum_time_stable_th_unit_") and c.endswith(previous) for c in model.constraints)
+
 
 class TestThermalDispatchSubTimestepDurations:
     """
@@ -653,6 +674,31 @@ class TestThermalDispatchLongStableDuration:
         assert d.combination == combination
 
 
+class TestThermalDispatchBoundaryStates:
+    def test_a_running_unit_without_ramps_enters_the_window_free_to_move(
+        self, node, portfolio, power_ts, min_power_ts, model, parameters, start_date, timestep
+    ):
+        """Both ON states are set before the window, so the first gradient is not one-sided."""
+        history = ForecastingMatrix()
+        history.add(
+            Timeseries.from_index(
+                start_date=start_date.subtract(hours=4),
+                frequency=timestep,
+                end_date=start_date - timestep,
+                default_value=200.0,
+            ),
+            parameters.temporal.execution_date,
+        )
+        eq = _make_equipment(node, portfolio, power_ts, min_power_ts, **REALISTIC_MIN_TIMES, power=history)
+        d = ThermalDispatch(eq)
+        d.setup(model, parameters)
+        previous = start_date - timestep
+
+        assert d.combination == 1
+        assert d.on_up[previous] == 1
+        assert d.on_down[previous] == 1
+
+
 class TestThermalDispatchDailyEnergyConstraint:
     def _make_daily_params(self, start_date, timestep):
         return AbstractModuleParameters(
@@ -730,3 +776,88 @@ class TestThermalDispatchDailyEnergyConstraint:
 
         energy_constraints = [c for c in model.constraints if "energy_limit_of" in c]
         assert len(energy_constraints) == 2
+
+HOURS = pendulum.duration(hours=1)
+
+
+@pytest.mark.parametrize(
+    ("startup", "shutdown", "stable", "has_dd"),
+    [
+        pytest.param(0, 0, 3, False, id="stable_only"),
+        pytest.param(2, 0, 3, False, id="startup_ramp_and_stable"),
+        pytest.param(0, 2, 3, True, id="shutdown_ramp_and_stable"),
+        pytest.param(2, 2, 3, True, id="both_ramps_and_stable"),
+        pytest.param(0, 2, 0, False, id="shutdown_ramp_without_stable"),
+    ],
+)
+def test_dd_grad_exists_only_with_a_stable_phase_and_a_shutdown_ramp(
+        build_thermal_dispatch, model, startup, shutdown, stable, has_dd
+):
+    """The DD rows need both, so the variable is created for no other unit."""
+    build_thermal_dispatch(
+        startup_duration=startup * HOURS,
+        shutdown_duration=shutdown * HOURS,
+        minimum_stable_power_duration=stable * HOURS,
+    )
+
+    assert any(name.startswith("dd_grad_") for name in model.variables) is has_dd
+    assert any(name.startswith("DD_evol_") for name in model.constraints) is has_dd
+
+
+class TestThermalDispatchStableBoundary:
+    """
+    At the window boundary, ``stable`` marks the step the unit enters the flat state, as it does inside the
+    window: it is barred when the unit was already flat at ``t-2`` and left free otherwise.
+    """
+
+    def _stable_boundary_upper_bound(self, node, portfolio, power_ts, min_power_ts, model, parameters, **kwargs):
+        eq = _make_equipment(
+            node,
+            portfolio,
+            power_ts,
+            min_power_ts,
+            **REALISTIC_MIN_TIMES,
+            startup_duration=pendulum.duration(hours=2),
+            shutdown_duration=pendulum.duration(hours=2),
+            minimum_stable_power_duration=pendulum.duration(hours=3),
+            **kwargs,
+        )
+        d = ThermalDispatch(eq)
+        d.setup(model, parameters)
+        window = [parameters.temporal.start_date.add(hours=h) for h in range(4)]
+        for t in window:
+            d.add_variables([t])
+        for t in window:
+            d.add_constraints(model, t, parameters)
+        previous = parameters.temporal.start_date - parameters.temporal.timestep
+        return model.get_constraint(f"stable_evol_1_{previous}_{eq.name}").ub()
+
+    def test_stable_is_free_when_the_unit_was_not_flat(
+        self, node, portfolio, power_ts, min_power_ts, model, parameters
+    ):
+        upper_bound = self._stable_boundary_upper_bound(node, portfolio, power_ts, min_power_ts, model, parameters)
+
+        assert upper_bound == 1
+
+    def test_stable_is_barred_when_the_unit_was_already_flat(
+        self, node, portfolio, power_ts, min_power_ts, model, parameters, power_history
+    ):
+        upper_bound = self._stable_boundary_upper_bound(
+            node, portfolio, power_ts, min_power_ts, model, parameters, power=power_history([120.0] * 10)
+        )
+
+        assert upper_bound == 0
+
+
+@pytest.mark.parametrize("startup_hours", [0, 2], ids=["without_startup_ramp", "with_startup_ramp"])
+def test_down_to_stop_is_defined_by_the_transition_into_stop(build_thermal_dispatch, model, startup_hours):
+    """Whether or not the unit has a startup ramp, the auxiliary means ``stop(t) AND on_down(t-1)``."""
+    equipment, _, window = build_thermal_dispatch(
+        shutdown_duration=pendulum.duration(hours=2),
+        startup_duration=pendulum.duration(hours=startup_hours),
+    )
+    time = window[1]
+
+    for row in (1, 2, 3):
+        assert f"down_to_stop_evol_{row}_{time}_{equipment.name}" in model.constraints
+        assert f"t_stop_evol_{row}_{time}_{equipment.name}" not in model.constraints
