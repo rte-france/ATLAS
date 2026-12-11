@@ -6,7 +6,7 @@ This file is part of the ATLAS project.
 
 from loguru import logger
 
-from atlas.enums import BusinessModelName
+from atlas.enums import BusinessModelName, ReservesTypes
 from atlas.log import configure_logging
 from atlas.objects.business_model import BusinessModel
 from atlas.objects.equipment.equipment import Equipment
@@ -102,4 +102,10 @@ DEFAULT_VALUE_IO = {
     BusinessModelName.MARKET_BORDER: {
         "coupling_type": "ATC",
     },
+}
+
+DEFAULT_RESERVE_REQUIRED: dict[ReservesTypes, dict[str, dict[str, float]]] = {
+    ReservesTypes.aFRR: {"cb_a": {"up": 16.0, "down": 16.5}, "cb_b": {"up": 17.0, "down": 17.5}},
+    ReservesTypes.mFRR: {"cb_a": {"up": 14.0, "down": 14.5}, "cb_b": {"up": 15.0, "down": 15.5}},
+    ReservesTypes.RR: {"cb_a": {"up": 12.0, "down": 12.5}, "cb_b": {"up": 13.0, "down": 13.5}},
 }

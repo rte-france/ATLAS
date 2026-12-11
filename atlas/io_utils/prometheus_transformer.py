@@ -28,7 +28,7 @@ from rich import print as rprint
 
 import atlas.config as cfg
 from atlas import Timeseries
-from atlas.config import DEFAULT_VALUE_IO, logger
+from atlas.config import DEFAULT_RESERVE_REQUIRED, DEFAULT_VALUE_IO, logger
 from atlas.enums import BusinessModelName, CouplingType, StorageType
 from atlas.io_utils.atlas_dataset import AtlasDataset
 from atlas.io_utils.utils import to_snake_case
@@ -206,6 +206,17 @@ class PrometheusToAtlasDataParser:
             market_border.time_resolution = (
                 0.0 if market_border.time_resolution is None else market_border.time_resolution
             )
+
+        for control_block in dataset.control_block:
+            for reserve_type, needs_by_control_block in DEFAULT_RESERVE_REQUIRED.items():
+                default_procurement = needs_by_control_block.get(control_block.name)
+                if default_procurement is None:
+                    logger.warning(f"No default {reserve_type} procurement for control block: {control_block.name}")
+                    default_procurement = {"up": 0.0, "down": 0.0}
+                for direction in ("up", "down"):
+                    attribute = reserve_type.lower() + "_" + direction + "_required"
+                    if getattr(control_block, attribute) is None:
+                        setattr(control_block, attribute, default_procurement[direction])
 
     def _process_object_type(
         self,

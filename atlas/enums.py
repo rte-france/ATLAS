@@ -99,11 +99,15 @@ class ReservesTypes(StrEnum):
     :cvar FrBM: Frequency Balancing Mechanism.
     :cvar mFRR: Manual Frequency Restoration Reserve.
     :cvar aFRR: Automatic Frequency Restoration Reserve.
+    :cvar FCR: Frequency Containment Reserve.
+    :cvar RR: Replacement Reserve
     """
 
     FrBM = "FrBM"
     mFRR = "mFRR"  # noqa: N815
     aFRR = "aFRR"  # noqa: N815
+    FCR = "FCR"
+    RR = "RR"
 
 
 class ComplementDirection(StrEnum):
@@ -118,6 +122,17 @@ class ComplementDirection(StrEnum):
     EqualTo = "EqualTo"
     GreaterThan = "GreaterThan"
     LesserThan = "LesserThan"
+
+
+class ReserveDirection(StrEnum):
+    """
+    Direction used in reserve procurements.
+    :cvar Up: Up needs
+    :cvar Down: down needs
+    """
+
+    Up = "Up"
+    Down = "Down"
 
 
 class CouplingType(StrEnum):
