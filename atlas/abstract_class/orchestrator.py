@@ -140,9 +140,8 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
                 self._execute_job(job, cis)
                 last_executed_job = job
             except Exception as e:
-                self.orchestrator_job_error_handler(error=e, job=job, job_idx=job_idx, cis=cis)
-
-                raise
+                orchestrator_error = self.orchestrator_job_error_handler(error=e, job=job, job_idx=job_idx, cis=cis)
+                raise orchestrator_error from orchestrator_error.__cause__
 
             logger.info(f"Finishing job :'{job.name}'")
 
@@ -216,7 +215,7 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
 
     def orchestrator_job_error_handler(
         self, error: Exception, job: AbstractJob, job_idx: int, cis: CurrentInputState
-    ) -> None:
+    ) -> WorkflowJobError:
         """Handles job failure in an orchestrator: Exports orchestrator parameters with parameter to restart it where it stopped;
         Exports module parameters and module input dataset for debug; Writes the relaunch command in the log
 
@@ -228,17 +227,20 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         :type job_idx: int
         :param cis: The current input state
         :type cis: CurrentInputState
+
+        :return: The error to raise, with the original error as cause and the relaunch commands as notes
+        :rtype: WorkflowJobError
         """
         if self.parameters.rollback_on_job_failure:
             logger.info(f"Current Input State automatically rolled back to state before '{job}'")
         if self.parameters.create_job_snapshots:
             logger.info(f"Available snapshots: {cis.list_snapshots()}")
 
-        job_name = job.name.strip("'")
+        job_name = job.name.replace(" ", "_").replace("'", "")
         debug_dir = (
             self.parameters.resolve_path(self.parameters.output_dir) / "failed_job" / f"{job_name}_job_{job_idx + 1}"
         )
-        debug_dataset_dir = debug_dir / "input_Dataset"
+        debug_dataset_dir = debug_dir / "input_dataset"
         parameters_job = job.parameters
         export_job_parameters_path = debug_dir / (job_name + "_parameters.yaml")
 
@@ -256,6 +258,7 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
                 cis=cis,
                 input_dataset=cis.get_data(copy=True),
             )
+            orchestrator_error.__cause__ = error
 
         dataset_before_crashing = orchestrator_error.input_dataset
         parameters = self.parameters.evolve(first_job_index=job_idx)
@@ -267,18 +270,39 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
             dataset_before_crashing.to_directory(debug_dataset_dir)
             logger.warning(f"Exported input dataset of failing '{job.name}' to folder {debug_dir}")
             parameters = parameters.evolve(dataset_path=debug_dataset_dir)
-            parameters_job.to_file(export_job_parameters_path)
-            relaunch_job_command = f"module relaunch command:\n atlas module run {job.module.__class__.__name__.removesuffix('Module')} --parameters {export_job_parameters_path} --dataset {debug_dataset_dir}"
-            orchestrator_error.add_note(relaunch_job_command)
+
+            try:
+                parameters_job.to_file(export_job_parameters_path)
+                relaunch_job_command = f"module relaunch command:\n atlas module run {job.module.__class__.__name__.removesuffix('Module')} --parameters {export_job_parameters_path} --dataset {debug_dataset_dir}"
+                orchestrator_error.add_note(relaunch_job_command)
+
+            except Exception as e:
+                export_module_parameters_failure_message = f"unable to export module {job.module.__class__.__name__.removesuffix('Module')} parameters: {type(e).__name__}: {e}"
+                orchestrator_error.add_note(export_module_parameters_failure_message)
+
+            try:
+                export_orchestrator_parameters_path = debug_dir / (
+                    (self.__class__.__name__).lower() + "_parameters.yaml"
+                )
+                parameters.to_file(export_orchestrator_parameters_path)
+                if self.__class__.__name__ == "ActionPlan":
+                    orchestrator_name_command = "action-plan"
+                else:
+                    orchestrator_name_command = "workflow"
+                relaunch_orchestrator_command = f"orchestrator relaunch command: atlas {orchestrator_name_command} run {export_orchestrator_parameters_path}"
+                orchestrator_error.add_note(relaunch_orchestrator_command)
+
+            except Exception as e:
+                export_parameters_failure_message = (
+                    f"unable to export {self.__class__.__name__} parameters: {type(e).__name__}: {e}"
+                )
+                orchestrator_error.add_note(export_parameters_failure_message)
 
         except Exception as e:
             # Issue when exporting dataset, this issue is not treated yet, can't relaunch module alone
-            logger.error(f"unable to export input dataset of failing job {job.name} due to {type(e).__name__}: {e}")
+            export_dataset_failure_message = (
+                f"unable to export input dataset of failing job {job.name} due to {type(e).__name__}: {e}"
+            )
+            orchestrator_error.add_note(export_dataset_failure_message)
 
-        try:
-            parameters.to_file(debug_dir / (self.__class__.__name__ + "_parameters.yaml"))
-        except Exception as e:
-            logger.error(f"unable to export {self.__class__.__name__} parameters: {type(e).__name__}: {e}")
-
-        if orchestrator_error is not error:
-            raise orchestrator_error from error
+        return orchestrator_error
