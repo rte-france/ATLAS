@@ -1023,7 +1023,6 @@ class Timeseries(AbstractTimeseries[pl.DataFrame]):
         """
         # Create the figure using Plotly Express
         fig = px.line(
-            # plotly-stubs still types frames via ``__dataframe__``, which polars 2 dropped; plotly accepts polars natively
             self.timeseries,  # type: ignore[arg-type]
             x="time",
             y=self.timeseries.select(pl.selectors.numeric()).columns,
