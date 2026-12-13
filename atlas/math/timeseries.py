@@ -792,7 +792,7 @@ class Timeseries(AbstractTimeseries[pl.DataFrame]):
         self,
         other: Timeseries | pl.DataFrame,
         by: str = "time",
-        how: Literal["inner", "left", "right", "full", "semi", "anti", "cross", "outer"] = "inner",
+        how: Literal["inner", "left", "right", "full", "semi", "anti", "cross"] = "inner",
         suffixes: str = "_right",
     ) -> pl.DataFrame:
         """
@@ -803,7 +803,7 @@ class Timeseries(AbstractTimeseries[pl.DataFrame]):
         :param by: Column name to join on, defaults to "time"
         :type by: str, optional
         :param how: Type of join operation, defaults to "inner"
-        :type how: Literal["inner", "left", "right", "full", "semi", "anti", "cross", "outer"], optional
+        :type how: Literal["inner", "left", "right", "full", "semi", "anti", "cross"], optional
         :param suffixes: Suffix to use for overlapping column names, defaults to None
         :type suffixes: str or None, optional
         :return: Merged Timeseries
@@ -1023,7 +1023,8 @@ class Timeseries(AbstractTimeseries[pl.DataFrame]):
         """
         # Create the figure using Plotly Express
         fig = px.line(
-            self.timeseries,
+            # plotly-stubs still types frames via ``__dataframe__``, which polars 2 dropped; plotly accepts polars natively
+            self.timeseries,  # type: ignore[arg-type]
             x="time",
             y=self.timeseries.select(pl.selectors.numeric()).columns,
             title=title,
