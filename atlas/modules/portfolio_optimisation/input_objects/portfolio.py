@@ -218,8 +218,10 @@ class PortfolioPO(Portfolio):
         elif parameters.market == MarketType.dayahead:
             return obj.da_cleared_quantity.get_value(time) if obj.da_cleared_quantity is not None else 0
         else:
-            # Rejeu sur plusieurs jours : après le premier guichet IJ, total_id_cleared_quantity existe mais ne couvre
-            # que les jours déjà passés en IJ. Une heure absente compte zéro, comme dans IntradayOrders.
+            # Correction: when simulating on several consecutive days, both da_cleared and total_id_cleared
+            # timeseries can be empty on the current day (while having values on the previous day).
+            # This is a normal behavior, and the code should not crash in this case but rather
+            # understand it as 0 in cleared quantities.
             total = obj.total_id_cleared_quantity
             total_id = total.get_value(time) if total is not None and time in total else 0
             da = obj.da_cleared_quantity
