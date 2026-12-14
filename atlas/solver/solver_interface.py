@@ -674,7 +674,9 @@ class OptimisationModel:
         """
         logger.debug(f"Deactivating constraint '{constraint_name}'")
         constraint = self.get_constraint(constraint_name)
-        constraint.SetBounds(float("-inf"), float("inf"))
+        # constraint.SetBounds(float("-inf"), float("inf")) historical line
+        bound = 1e20
+        constraint.SetBounds(-bound, bound)
 
     def __repr__(self) -> str:
         """String representation of the model."""
