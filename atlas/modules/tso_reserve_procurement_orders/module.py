@@ -5,7 +5,6 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
-import atlas.config as cfg
 from atlas.abstract_class.module import AbstractModule
 from atlas.enums import ReservesTypes
 from atlas.io_utils.atlas_dataset import AtlasDataset
@@ -49,14 +48,6 @@ class TSOReserveProcurementOrdersModule(
         parameters: TSOReserveProcurementParameters,
         input_dataset: TSOReserveProcurementOrdersInputDataset,
     ) -> bool:
-        """Check that at least one reserve type is selected.
-
-        :return: True if the parameters are valid, False otherwise
-        :rtype: bool
-        """
-        if not parameters.reserve_types:
-            cfg.logger.error("No reserve type selected: 'reserve_types' parameter is empty")
-            return False
         return True
 
     def validates_results(
@@ -83,19 +74,17 @@ class TSOReserveProcurementOrdersModule(
 
         result = TSOReserveProcurementOrdersResult(input_dataset)
 
-        reserve_types = parameters.reserve_types
-
-        Procurement_orders_classes: dict[ReservesTypes, type[AbstractProcurementOrders]] = {
+        procurement_orders_classes: dict[ReservesTypes, type[AbstractProcurementOrders]] = {
             ReservesTypes.RR: RRProcurementOrders,
             ReservesTypes.mFRR: mFRRProcurementOrders,
             ReservesTypes.aFRR: aFRRProcurementOrders,
             ReservesTypes.FCR: FCRProcurementOrders,
         }
 
-        for reserve_type in reserve_types:
-            if reserve_type not in Procurement_orders_classes:
+        for reserve_type in parameters.reserve_types:
+            if reserve_type not in procurement_orders_classes:
                 raise ValueError(f"No procurement orders formulation for reserve type {reserve_type}")
-            orders = Procurement_orders_classes[reserve_type](parameters, input_dataset).get_procurement_orders()
+            orders = procurement_orders_classes[reserve_type](parameters, input_dataset).get_procurement_orders()
             result.orders.extend(orders)
 
         return result

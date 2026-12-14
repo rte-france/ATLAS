@@ -7,9 +7,13 @@ This file is part of the ATLAS project.
 
 from pendulum import DateTime
 
+import atlas.config as cfg
 from atlas.abstract_class.dataset import AbstractDataset
+from atlas.enums import ReserveDirection
 from atlas.io_utils.atlas_dataset import AtlasDataset
 from atlas.io_utils.container import Container
+from atlas.math.forecasting_matrix import ForecastingMatrix
+from atlas.math.timeseries import Timeseries
 from atlas.modules.tso_reserve_procurement_orders.input_objects.control_block import ControlBlockTSO
 from atlas.modules.tso_reserve_procurement_orders.parameters import TSOReserveProcurementParameters
 from atlas.objects.market.market_area import MarketArea
@@ -22,11 +26,7 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
     def __init__(self, input_data: AtlasDataset, parameters: TSOReserveProcurementParameters):
         self.parameters: TSOReserveProcurementParameters = parameters
 
-        self.market_areas: dict[str, MarketArea] = self.get_market_areas(input_data.market_area)
-
-        control_block_names = sorted({market_area.control_block.name for market_area in self.market_areas.values()})
-
-        self.input_data = input_data.include_zones(control_block_names) if control_block_names else input_data
+        self.control_blocks = self.get_control_blocks(market_areas=input_data.market_area)
 
         self.orders_time: list[DateTime] = generate_datetimes(
             parameters.temporal.start_date,
@@ -34,20 +34,47 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
             parameters.temporal.timestep,
         )
 
-        self.control_blocks = self.get_control_blocks()
+        self._set_reserve_default_values()
 
-    def get_market_areas(self, market_areas: Container[MarketArea]) -> dict[str, MarketArea]:
-        """Filter and return market areas according to the 'market_area_names' parameter."""
-        if self.parameters.market_area_names == "all":
-            return {ma.name: ma for ma in market_areas}
-
-        return {ma.name: ma for ma in market_areas if ma.name in self.parameters.market_area_names}
-
-    def get_control_blocks(self) -> dict[str, ControlBlockTSO]:
+    def get_control_blocks(self, market_areas: Container[MarketArea]) -> dict[str, ControlBlockTSO]:
         """Build the control blocks of the selected market areas, with their associated market area."""
-        control_blocks: dict[str, ControlBlockTSO] = {}
-        for ma in self.market_areas.values():
-            cb = ma.control_block
-            # supposedly, 1-1 between Market Areas and Control Block
-            control_blocks[cb.name] = ControlBlockTSO(**dict(cb), associated_market_area=ma)
-        return control_blocks
+        selected_names = self.parameters.market_area_names
+        # supposedly, 1-1 between Market Areas and Control Block
+        return {
+            ma.control_block.name: ControlBlockTSO(**dict(ma.control_block), associated_market_area=ma)
+            for ma in market_areas
+            if selected_names == "all" or ma.name in selected_names
+        }
+
+    def _set_reserve_default_values(self) -> None:
+        """Set default reserve values if none are given in the input dataset. Only initiate for the concerned reserve types
+        in the input dataset control blocks"""
+
+        ts_unit = Timeseries.from_index(
+            start_date=self.parameters.temporal.start_date,
+            frequency=self.parameters.temporal.timestep,
+            end_date=self.parameters.penultimate_date,
+            default_value=1.0,
+        )
+        for reserve_type in self.parameters.reserve_types:
+            for direction in ReserveDirection:
+                for cb_name, cb in self.control_blocks.items():
+                    procurement_name = f"{reserve_type.lower()}_{direction.lower()}_required"
+                    reserve_procurement_from_dataset = getattr(cb, procurement_name)
+
+                    if reserve_procurement_from_dataset is None:
+                        default_cb = cfg.DEFAULT_RESERVE_REQUIRED.get(reserve_type, {}).get(cb_name)
+
+                        if default_cb is None:
+                            cfg.logger.warning(
+                                f"No default {reserve_type} procurement for control block: {cb_name}, set at 0"
+                            )
+                            default_procurement_value = 0.0
+                        else:
+                            default_procurement_value = default_cb[direction.lower()]
+
+                        default_procurement_matrix = ForecastingMatrix().add(
+                            timeseries=ts_unit * default_procurement_value,
+                            index=self.parameters.temporal.execution_date,
+                        )
+                        setattr(cb, procurement_name, default_procurement_matrix)
