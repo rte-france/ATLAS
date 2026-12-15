@@ -9,6 +9,7 @@ Workflow hooks attached to the jobs when they are created.
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -98,3 +99,20 @@ def test_unregistered_hook_raises(tmp_path: Path):
 
     with pytest.raises(HookError, match="Hook 'typo': No hook registered under 'not_registered'"):
         _workflow(tmp_path, hooks)
+
+
+def test_declared_hooks_are_reported_as_not_executed(tmp_path: Path):
+    hooks = [{"name": "trace", "hook": "h", "when": "before"}]
+
+    with patch("atlas.abstract_class.orchestrator.logger") as logger:
+        _workflow(tmp_path, hooks)
+
+    logger.warning.assert_called_once()
+    assert "trace" in logger.warning.call_args.args[0]
+
+
+def test_no_warning_without_hooks(tmp_path: Path):
+    with patch("atlas.abstract_class.orchestrator.logger") as logger:
+        _workflow(tmp_path, [])
+
+    logger.warning.assert_not_called()

@@ -34,6 +34,10 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         """
         self.parameters = parameters
         self._validate_hooks_registered()
+        if self.parameters.hooks:
+            # TODO: remove once hooks are executed
+            names = ", ".join(declared_hook.name for declared_hook in self.parameters.hooks)
+            logger.warning(f"Hooks are declared ({names}) but not executed yet: they will not run")
 
     def _validate_hooks_registered(self) -> None:
         """Check that every declared hook is registered: an unknown hook would otherwise only fail when its job runs.
