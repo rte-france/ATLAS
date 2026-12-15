@@ -28,6 +28,19 @@ class WorkflowParameters(AbstractOrchestratorParameters):
                 raise ValueError(f"Hook {hook.name!r}: a workflow has no task, its hooks can only target a 'step'")
         return self
 
+    @model_validator(mode="after")
+    def hooks_target_existing_steps(self) -> WorkflowParameters:
+        """Check that every hook targeting a ``step`` targets a step of this workflow: a hook targeting nothing would
+        silently never run.
+
+        :raises ValueError: if a hook targets an unknown step.
+        """
+        step_names = {step.name for step in self.steps}
+        for hook in self.hooks:
+            if hook.at is not None and hook.at.step is not None and hook.at.step not in step_names:
+                raise ValueError(f"Hook {hook.name!r} targets an unknown step {hook.at.step!r}")
+        return self
+
 
 class Step(BaseModel):
     """Definition of a single step

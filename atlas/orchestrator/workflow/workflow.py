@@ -51,7 +51,13 @@ class Workflow(AbstractOrchestrator[WorkflowParameters, WorkflowJob]):
         for index, ((raw_step, _), resolved_step) in enumerate(zip(self._raw_steps, self._resolved_steps, strict=True)):
             parameters = resolved_step.parameters.model_copy(deep=True)
             step = StepRef(raw_step.name, is_first=index == 0, is_last=index == last_index)
-            yield WorkflowJob(resolved_step.name, resolved_step.module.value, parameters, step=step)
+            job = WorkflowJob(resolved_step.name, resolved_step.module.value, parameters, step=step)
+            job.attach_hooks(
+                hook
+                for hook in self.parameters.hooks
+                if hook.applies_to(None, step, parameters.temporal.execution_date)
+            )
+            yield job
 
     @property
     def jobs_count(self) -> int:

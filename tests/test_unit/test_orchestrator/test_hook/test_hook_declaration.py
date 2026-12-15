@@ -67,3 +67,10 @@ def test_hook_names_are_made_unique_in_an_orchestrator():
     names = [hook.name for hook in parameters.hooks]
     assert len(set(names)) == 2
     assert all(name.startswith("noise") for name in names)
+
+
+def test_workflow_hook_targeting_an_unknown_step_raises():
+    hooks = [{"name": "lost", "hook": "trace", "when": "before", "at": {"step": "balancing"}}]
+
+    with pytest.raises(ValidationError, match="Hook 'lost' targets an unknown step 'balancing'"):
+        WorkflowParameters.model_validate({**WORKFLOW, "hooks": hooks})

@@ -26,9 +26,9 @@ def _write_yaml(path: Path, content: dict) -> Path:
     return path
 
 
-def _action_plan(tmp_path: Path, hooks: list[dict]) -> ActionPlan:
+def _action_plan(tmp_path: Path, hooks: list[dict], workflow_hooks: list[dict] | None = None) -> ActionPlan:
     """Action plan with a module task `day_ahead` then a workflow task `intraday` (steps `first`, `second`, `third`),
-    both over two iterations."""
+    both over two iterations. *workflow_hooks* are declared in the workflow of the `intraday` task."""
     (tmp_path / "dataset").mkdir(exist_ok=True)
     parameters_file = str(_write_yaml(tmp_path / "module_parameters.yml", MODULE_PARAMETERS))
     workflow = {
@@ -37,6 +37,7 @@ def _action_plan(tmp_path: Path, hooks: list[dict]) -> ActionPlan:
             {"name": name, "module": "MarketClearing", "parameters": parameters_file}
             for name in ("first", "second", "third")
         ],
+        "hooks": workflow_hooks or [],
     }
     workflow_file = _write_yaml(tmp_path / "workflow.yml", workflow)
     config = {
@@ -156,3 +157,19 @@ def test_hook_targeting_nothing_raises(tmp_path: Path, at: dict, message: str):
 
     with pytest.raises(ValueError, match=f"Hook 'lost' targets .*{message}"):
         _action_plan(tmp_path, hooks)
+
+
+def test_workflow_task_hooks_are_enclosed_by_the_action_plan_hooks(tmp_path: Path):
+    hooks = [
+        {"name": "plan_before", "hook": "h", "when": "before", "at": {"task": "intraday"}},
+        {"name": "plan_after", "hook": "h", "when": "after", "at": {"task": "intraday"}},
+    ]
+    workflow_hooks = [
+        {"name": "workflow_before", "hook": "h", "when": "before", "at": {"step": "first"}},
+        {"name": "workflow_after", "hook": "h", "when": "after", "at": {"step": "third"}},
+    ]
+
+    attached = _attached(_action_plan(tmp_path, hooks, workflow_hooks))
+
+    assert attached[1] == ("intraday", 1, "first", ["plan_before", "workflow_before"], [])
+    assert attached[3] == ("intraday", 1, "third", [], ["workflow_after", "plan_after"])
