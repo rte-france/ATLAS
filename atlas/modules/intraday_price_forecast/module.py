@@ -162,12 +162,12 @@ class IntradayPriceForecastModule(
         :rtype: Timeseries
         """
         price_forecast_high = market_area.price_forecast_high.get_forecast(
-            execution_date=parameters.execution_date_scenarios,
+            execution_date=parameters.date_scenario,
             start_date=parameters.temporal.start_date,
             end_date=parameters.penultimate_date,
         )
         price_forecast_low = market_area.price_forecast_low.get_forecast(
-            execution_date=parameters.execution_date_scenarios,
+            execution_date=parameters.date_scenario,
             start_date=parameters.temporal.start_date,
             end_date=parameters.penultimate_date,
         )

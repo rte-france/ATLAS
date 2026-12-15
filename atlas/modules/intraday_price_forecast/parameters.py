@@ -22,9 +22,17 @@ class IntradayPriceForecastParameters(AbstractModuleParameters):
         description="Duration before the start of the delivery day at which the Day-Ahead market is executed "
         "(e.g. '12h' -> D-1 12:00).",
     )
-    execution_date_scenarios: DateTime = Field(
+    execution_date_scenarios: DateTime | None = Field(
+        None,
         description="Reference date for the scenarios from price forecast matrix.",
     )
+
+    @property
+    def date_scenario(self) -> DateTime:
+        """Date at which the price scenarios are read. Leave empty to them at each execution date of the module (moving date in an action plan)."""
+        if self.execution_date_scenarios is not None:
+            return self.execution_date_scenarios
+        return self.temporal.execution_date
 
     @cached_property
     def penultimate_date(self) -> DateTime:
