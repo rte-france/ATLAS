@@ -13,6 +13,8 @@ from pydantic import AliasChoices, Field, model_validator
 
 from atlas.custom_errors import DataValidationError
 from atlas.io_utils.parameters import ContextParameters, Parameters
+from atlas.orchestrator.hook.hook import Hook
+from atlas.validators import UniqueNamedList
 
 
 class AbstractOrchestratorParameters(Parameters):
@@ -35,6 +37,8 @@ class AbstractOrchestratorParameters(Parameters):
     :type export_final_state: bool
     :param context: Context for defaults and forced parameters values to use for all modules.
     :type context: ContextParameters
+    :param hooks: Hooks to run before or after the jobs of the orchestrator.
+    :type hooks: list[Hook]
     """
 
     name: str | None = None
@@ -53,6 +57,7 @@ class AbstractOrchestratorParameters(Parameters):
     export_final_state: bool = True
     context: ContextParameters = ContextParameters()
     first_job_index: int = 0
+    hooks: UniqueNamedList[Hook] = []
 
     @model_validator(mode="after")
     def validate_use_of_relative_path(self) -> AbstractOrchestratorParameters:
