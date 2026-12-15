@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from atlas.custom_errors import HookError
+from atlas.orchestrator.hook import registry
 from atlas.orchestrator.workflow.parameters import WorkflowParameters
 from atlas.orchestrator.workflow.workflow import Workflow
 
@@ -21,6 +23,12 @@ TEMPORAL = {
     "execution_date": "2028-01-01 12:00:00",
     "timestep": "PT1H",
 }
+
+
+@pytest.fixture(autouse=True)
+def registered_hook(empty_hook_registry):
+    """Register the hook `h` used by the declarations."""
+    registry.hook("h")(lambda context: None)
 
 
 def _workflow(tmp_path: Path, hooks: list[dict]) -> Workflow:
@@ -83,3 +91,10 @@ def test_dates_are_compared_to_the_execution_date(tmp_path: Path, dates: dict, a
     hooks = [{"name": "dated", "hook": "h", "when": "before", "dates": dates}]
 
     assert all(bool(before) is attached for _, before, _ in _attached(_workflow(tmp_path, hooks)))
+
+
+def test_unregistered_hook_raises(tmp_path: Path):
+    hooks = [{"name": "typo", "hook": "not_registered", "when": "before"}]
+
+    with pytest.raises(HookError, match="Hook 'typo': No hook registered under 'not_registered'"):
+        _workflow(tmp_path, hooks)

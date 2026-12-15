@@ -13,12 +13,22 @@ from pathlib import Path
 import pytest
 import yaml
 
+from atlas.custom_errors import HookError
 from atlas.orchestrator.actionplan.action_plan import ActionPlan
+from atlas.orchestrator.hook import registry
 
 # dates are overwritten per iteration by the action plan, only the timestep is kept
 MODULE_PARAMETERS = {"temporal": {"timestep": "PT1H"}}
 # two iterations, one day apart
 SCHEDULE = {"from_": "2028-01-01 00:00:00", "until": "2028-01-02 00:00:00", "frequency": "1d"}
+
+
+@pytest.fixture(autouse=True)
+def registered_hook(monkeypatch):
+    """Register the hook `h` used by the declarations, in a registry isolated from the other tests."""
+    monkeypatch.setattr(registry, "_REGISTRY", {})
+    monkeypatch.setattr(registry, "_hooks_loaded", False)
+    registry.hook("h")(lambda context: None)
 
 
 def _write_yaml(path: Path, content: dict) -> Path:
@@ -173,3 +183,10 @@ def test_workflow_task_hooks_are_enclosed_by_the_action_plan_hooks(tmp_path: Pat
 
     assert attached[1] == ("intraday", 1, "first", ["plan_before", "workflow_before"], [])
     assert attached[3] == ("intraday", 1, "third", [], ["workflow_after", "plan_after"])
+
+
+def test_unregistered_hook_raises(tmp_path: Path):
+    hooks = [{"name": "typo", "hook": "not_registered", "when": "before"}]
+
+    with pytest.raises(HookError, match="Hook 'typo': No hook registered under 'not_registered'"):
+        _action_plan(tmp_path, hooks)
