@@ -186,8 +186,10 @@ class PortfolioPO(Portfolio):
         elif parameters.market == MarketType.dayahead:
             return obj.da_cleared_quantity.get_value(time) if obj.da_cleared_quantity is not None else 0
         else:
-            total_id = obj.total_id_cleared_quantity.get_value(time) if obj.total_id_cleared_quantity is not None else 0
-            da_cleared = obj.da_cleared_quantity.get_value(time) if obj.da_cleared_quantity is not None else 0
+            total = obj.total_id_cleared_quantity
+            total_id = total.get_value(time) if total is not None and time in total else 0
+            da = obj.da_cleared_quantity
+            da_cleared = da.get_value(time) if da is not None and time in da else 0
             return total_id + da_cleared
 
     @staticmethod
