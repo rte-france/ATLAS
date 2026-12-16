@@ -19,6 +19,13 @@ from atlas.modules.tso_reserve_procurement_orders.input_dataset import TSOReserv
 from atlas.modules.tso_reserve_procurement_orders.parameters import TSOReserveProcurementParameters
 from atlas.modules.tso_reserve_procurement_orders.result import TSOReserveProcurementOrdersResult
 
+PROCUREMENT_ORDERS_CLASSES: dict[ReservesTypes, type[AbstractProcurementOrders]] = {
+    ReservesTypes.RR: RRProcurementOrders,
+    ReservesTypes.mFRR: mFRRProcurementOrders,
+    ReservesTypes.aFRR: aFRRProcurementOrders,
+    ReservesTypes.FCR: FCRProcurementOrders,
+}
+
 
 class TSOReserveProcurementOrdersModule(
     AbstractModule[
@@ -27,7 +34,7 @@ class TSOReserveProcurementOrdersModule(
 ):
     """Module that formulates the TSO reserve procurement orders for different types of reserve
 
-    The execute iterates over all market areas and reserve types selected in the parameters, and formulates the corresponding orders.
+    The execute iterates over all selected control blocks and reserve types, and formulates the corresponding orders.
     """
 
     @classmethod
@@ -72,19 +79,12 @@ class TSOReserveProcurementOrdersModule(
         input_dataset: TSOReserveProcurementOrdersInputDataset,
     ) -> TSOReserveProcurementOrdersResult:
 
-        result = TSOReserveProcurementOrdersResult(input_dataset)
-
-        procurement_orders_classes: dict[ReservesTypes, type[AbstractProcurementOrders]] = {
-            ReservesTypes.RR: RRProcurementOrders,
-            ReservesTypes.mFRR: mFRRProcurementOrders,
-            ReservesTypes.aFRR: aFRRProcurementOrders,
-            ReservesTypes.FCR: FCRProcurementOrders,
-        }
+        result = TSOReserveProcurementOrdersResult()
 
         for reserve_type in parameters.reserve_types:
-            if reserve_type not in procurement_orders_classes:
+            if reserve_type not in PROCUREMENT_ORDERS_CLASSES:
                 raise ValueError(f"No procurement orders formulation for reserve type {reserve_type}")
-            orders = procurement_orders_classes[reserve_type](parameters, input_dataset).get_procurement_orders()
+            orders = PROCUREMENT_ORDERS_CLASSES[reserve_type](parameters, input_dataset).get_procurement_orders()
             result.orders.extend(orders)
 
         return result

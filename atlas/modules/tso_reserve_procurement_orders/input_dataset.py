@@ -26,7 +26,12 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
     def __init__(self, input_data: AtlasDataset, parameters: TSOReserveProcurementParameters):
         self.parameters: TSOReserveProcurementParameters = parameters
 
-        self.control_blocks = self.get_control_blocks(market_areas=input_data.market_area)
+        scoped_data = (
+            input_data
+            if parameters.control_block_names == "all"
+            else input_data.include_zones(parameters.control_block_names)
+        )
+        self.control_blocks = self.get_control_blocks(market_areas=scoped_data.market_area)
 
         self.orders_time: list[DateTime] = generate_datetimes(
             parameters.temporal.start_date,
@@ -37,13 +42,18 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
         self._set_reserve_default_values()
 
     def get_control_blocks(self, market_areas: Container[MarketArea]) -> dict[str, ControlBlockTSO]:
-        """Build the control blocks of the selected market areas, with their associated market area."""
-        selected_names = self.parameters.market_area_names
+        """Build the control blocks of the selected market areas.
+
+        :param market_areas: Market areas for which the control blocks are selected
+        :type market_areas: Container[MarketArea]
+
+        :return: Dict containing the selected control block names and control blocks
+        :rtype: dict[str, ControlBlockTSO]
+        """
         # supposedly, 1-1 between Market Areas and Control Block
         return {
             ma.control_block.name: ControlBlockTSO(**dict(ma.control_block), associated_market_area=ma)
             for ma in market_areas
-            if selected_names == "all" or ma.name in selected_names
         }
 
     def _set_reserve_default_values(self) -> None:
@@ -59,22 +69,21 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
         for reserve_type in self.parameters.reserve_types:
             for direction in ReserveDirection:
                 for cb_name, cb in self.control_blocks.items():
-                    procurement_name = f"{reserve_type.lower()}_{direction.lower()}_required"
-                    reserve_procurement_from_dataset = getattr(cb, procurement_name)
-
-                    if reserve_procurement_from_dataset is None:
-                        default_cb = cfg.DEFAULT_RESERVE_REQUIRED.get(reserve_type, {}).get(cb_name)
-
-                        if default_cb is None:
-                            cfg.logger.warning(
-                                f"No default {reserve_type} procurement for control block: {cb_name}, set at 0"
-                            )
-                            default_procurement_value = 0.0
-                        else:
-                            default_procurement_value = default_cb[direction.lower()]
-
-                        default_procurement_matrix = ForecastingMatrix().add(
-                            timeseries=ts_unit * default_procurement_value,
-                            index=self.parameters.temporal.execution_date,
+                    procurement_name = cb.procurement_attribute(reserve_type, direction)
+                    if getattr(cb, procurement_name) is not None:
+                        continue
+                    default_cb_procurement = (
+                        cfg.DEFAULT_RESERVE_REQUIRED.get(reserve_type, {}).get(cb_name, {}).get(direction.lower())
+                    )
+                    if default_cb_procurement is None:
+                        cfg.logger.warning(
+                            f"No default {reserve_type} {direction} procurement for control block {cb_name}, set to 0"
                         )
-                        setattr(cb, procurement_name, default_procurement_matrix)
+                        default_cb_procurement = 0.0
+
+                    default_procurement_matrix = ForecastingMatrix().add(
+                        timeseries=ts_unit * default_cb_procurement,
+                        index=self.parameters.temporal.execution_date,
+                    )
+
+                    setattr(cb, procurement_name, default_procurement_matrix)

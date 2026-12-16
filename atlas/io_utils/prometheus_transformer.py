@@ -29,7 +29,7 @@ from rich import print as rprint
 import atlas.config as cfg
 from atlas import Timeseries
 from atlas.config import DEFAULT_RESERVE_REQUIRED, DEFAULT_VALUE_IO, logger
-from atlas.enums import BusinessModelName, CouplingType, ReservesTypes, StorageType
+from atlas.enums import BusinessModelName, CouplingType, ReserveDirection, ReservesTypes, StorageType
 from atlas.io_utils.atlas_dataset import AtlasDataset
 from atlas.io_utils.utils import to_snake_case
 from atlas.math.forecasting_matrix import ForecastingMatrix
@@ -223,8 +223,8 @@ class PrometheusToAtlasDataParser:
                 if default_procurement is None:
                     logger.warning(f"No default {reserve_type} procurement for control block: {control_block.name}")
                     default_procurement = {"up": 0.0, "down": 0.0}
-                for direction in ("up", "down"):
-                    attribute = reserve_type.lower() + "_" + direction + "_required"
+                for direction in ReserveDirection:
+                    attribute = f"{reserve_type.lower()}_{direction.lower()}_required"
                     default_value = default_procurement[direction]
 
                     if getattr(control_block, attribute) is None:

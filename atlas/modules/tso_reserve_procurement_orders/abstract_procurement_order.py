@@ -43,13 +43,13 @@ class AbstractProcurementOrders:
     ) -> None:
         self.parameters: TSOReserveProcurementParameters = parameters
         self.dataset: TSOReserveProcurementOrdersInputDataset = input_dataset
-        self.price_cap: float = parameters.reserve_price_caps.get_reserve_price_cap(self.reserve_type)
+        self.price_cap: float = parameters.reserve_price_caps.get(self.reserve_type)
 
     def get_procurement_orders(self) -> list[Order]:
         """Formulate the procurement orders of all control blocks for the reserve type.
         Only positive procurement needs are considered.
 
-        :return: One Buy order per control block, direction (up and down) for each timestep with a strictly potisive procurement need
+        :return: One Buy order per control block, direction (up and down) for each timestep with a strictly positive procurement need
         :rtype: list[Order]
         """
         reserve_orders: list[Order] = []
@@ -58,14 +58,13 @@ class AbstractProcurementOrders:
                 f"Formulating procurement needs for reserve {self.reserve_type} for control block : {cb_name}"
             )
 
-            for direction in (ReserveDirection.Up, ReserveDirection.Down):
-                reserve_needs = self.get_reserve_procurement_need(cb, direction)
-
-                for t in self.dataset.orders_time:
-                    reserve_needs_t = reserve_needs.get_value(t)
-                    if reserve_needs_t > 0.0:
-                        order_t = self.procurement_order_formulate(cb, reserve_needs_t, t, direction)
-                        reserve_orders.append(order_t)
+            for direction in ReserveDirection:
+                reserve_needs = self.get_reserve_procurement_need(cb, direction).get_values(self.dataset.orders_time)
+                reserve_orders.extend(
+                    self.procurement_order_formulate(cb, need, t, direction)
+                    for t, need in zip(self.dataset.orders_time, reserve_needs, strict=True)
+                    if need > 0.0
+                )
         return reserve_orders
 
     def get_reserve_procurement_need(
@@ -86,24 +85,23 @@ class AbstractProcurementOrders:
         :rtype: Timeseries
 
         """
-        procurement_name = f"{self.reserve_type.lower()}_{direction.lower()}_required"
+        procurement_name = control_block.procurement_attribute(self.reserve_type, direction)
         reserve_procurement_from_dataset: ForecastingMatrix | LazyForecastingMatrix = getattr(
             control_block, procurement_name
         )
 
-        reserve_procurement_forecast_from_dataset = reserve_procurement_from_dataset.get_forecast(
+        return reserve_procurement_from_dataset.get_forecast(
             self.parameters.temporal.execution_date,
             self.parameters.temporal.start_date,
             self.parameters.penultimate_date,
             self.parameters.temporal.timestep,
             default_value=0.0,
         )
-        return reserve_procurement_forecast_from_dataset
 
     def procurement_order_formulate(
         self,
         control_block: ControlBlockTSO,
-        needs: float,
+        need: float,
         start_date: DateTime,
         direction: ReserveDirection,
     ) -> Order:
@@ -111,8 +109,8 @@ class AbstractProcurementOrders:
 
         :param control_block: Control block whose TSO formulates the order
         :type control_block: ControlBlockTSO
-        :param needs: Procurement need, used as maximum quantity of the order
-        :type needs: float
+        :param need: Procurement need, used as maximum quantity of the order
+        :type need: float
         :param start_date: Start date of the order, its end date is one timestep later
         :type start_date: DateTime
         :param direction: Direction of the reserve, Up or Down
@@ -131,7 +129,7 @@ class AbstractProcurementOrders:
             end_date=start_date + self.parameters.temporal.timestep,
             is_agent_tso=True,
             price=self.price_cap,
-            qmax=needs,
+            qmax=need,
             qmin=0.0,
         )
 
