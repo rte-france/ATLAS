@@ -28,10 +28,11 @@ from rich import print as rprint
 
 import atlas.config as cfg
 from atlas import Timeseries
-from atlas.config import DEFAULT_VALUE_IO, logger
-from atlas.enums import BusinessModelName, CouplingType, StorageType
+from atlas.config import DEFAULT_RESERVE_REQUIRED, DEFAULT_VALUE_IO, logger
+from atlas.enums import BusinessModelName, CouplingType, ReserveDirection, ReservesTypes, StorageType
 from atlas.io_utils.atlas_dataset import AtlasDataset
 from atlas.io_utils.utils import to_snake_case
+from atlas.math.forecasting_matrix import ForecastingMatrix
 from atlas.timing import pendulum_to_datetime
 from atlas.type import get_class_inheritance_chain, get_type_attribute
 
@@ -206,6 +207,29 @@ class PrometheusToAtlasDataParser:
             market_border.time_resolution = (
                 0.0 if market_border.time_resolution is None else market_border.time_resolution
             )
+        start_date = pendulum.datetime(2020, 1, 1)
+        frequency = pendulum.duration(days=365 * 5)
+        ts_unit = Timeseries.from_index(
+            start_date=start_date,
+            frequency=frequency,
+            end_date=start_date + 2 * frequency,
+            default_value=1.0,
+        )
+        for control_block in dataset.control_block:
+            for reserve_type, needs_by_control_block in DEFAULT_RESERVE_REQUIRED.items():
+                if reserve_type == ReservesTypes.FCR:
+                    continue
+                default_procurement = needs_by_control_block.get(control_block.name)
+                if default_procurement is None:
+                    logger.warning(f"No default {reserve_type} procurement for control block: {control_block.name}")
+                    default_procurement = {"up": 0.0, "down": 0.0}
+                for direction in ReserveDirection:
+                    attribute = f"{reserve_type.lower()}_{direction.lower()}_required"
+                    default_value = default_procurement[direction]
+
+                    if getattr(control_block, attribute) is None:
+                        default_procurement_matrix = ForecastingMatrix().add(ts_unit * default_value, index=start_date)
+                        setattr(control_block, attribute, default_procurement_matrix)
 
     def _process_object_type(
         self,

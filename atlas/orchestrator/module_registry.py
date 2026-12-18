@@ -18,6 +18,7 @@ from atlas.modules.intraday_orders.module import IntradayOrdersModule
 from atlas.modules.intraday_price_forecast.module import IntradayPriceForecastModule
 from atlas.modules.market_clearing.module import MarketClearingModule
 from atlas.modules.portfolio_optimisation.module import PortfolioOptimisationModule
+from atlas.modules.tso_reserve_procurement_orders.module import TSOReserveProcurementOrdersModule
 
 
 class ModuleRegistry(Enum):
@@ -29,6 +30,7 @@ class ModuleRegistry(Enum):
     IntradayPriceForecast = IntradayPriceForecastModule
     BSPBalancingOrders = BSPBalancingOrdersModule
     IntradayOrders = IntradayOrdersModule
+    TSOReserveProcurementOrders = TSOReserveProcurementOrdersModule
 
     @classmethod
     def get(cls, name: str) -> type[AbstractModule[AbstractModuleParameters, Any, Any]]:
