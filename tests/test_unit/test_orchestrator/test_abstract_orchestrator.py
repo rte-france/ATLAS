@@ -14,11 +14,14 @@ from uuid import uuid4
 import pytest
 
 from atlas import AtlasDataset, WorkflowParameters
+from atlas.abstract_class.parameters import AbstractModuleParameters
 from atlas.custom_errors import WorkflowJobError
 from atlas.io_utils.parameters import ContextParameters
 from atlas.orchestrator.actionplan.action_plan import ActionPlan
 from atlas.orchestrator.actionplan.job import TaskJobsGenerator
 from atlas.orchestrator.actionplan.parameters import ActionPlanParameters
+from atlas.orchestrator.current_input_state import CurrentInputState
+from atlas.orchestrator.module_registry import ModuleRegistry
 from atlas.orchestrator.workflow.workflow import Workflow
 from tests.test_unit.test_orchestrator.orchestrator_factory import (
     ConcreteOrchestrator,
@@ -30,6 +33,12 @@ from tests.test_unit.test_orchestrator.orchestrator_factory import (
     OrchestratorConfigBuilder,
     generate_step_from_job,
 )
+
+TEMPORAL = {
+    "start_date": "2028-09-27T00:00:00+02:00",
+    "end_date": "2028-09-28T00:00:00+02:00",
+    "execution_date": "2028-09-26T12:00:00+02:00",
+}
 
 
 class _OrchestratorBuilder:
@@ -160,6 +169,26 @@ class TestOrchestratorExecute:
 
         assert any("failing_job" in call.args[0] for call in mock_logger.error.call_args_list)
 
+    def test_execute_logs_show_cause_when_a_job_fails(self, tmp_path, orchestrator_builder):
+        job = MockJobBuilder().with_name("failing_job").build()
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+
+        orchestrator = orchestrator_builder(tmp_path, [job])
+
+        with (
+            patch("atlas.orchestrator.current_input_state.CurrentInputState.from_directory") as MockFromDir,
+            patch("atlas.abstract_class.orchestrator.logger") as mock_logger,
+        ):
+            mock_cis_instance = MagicMock()
+            mock_cis_instance.data = AtlasDataset()
+            MockFromDir.return_value = mock_cis_instance
+
+            with pytest.raises(WorkflowJobError) as exc_info:
+                orchestrator.execute()
+
+        assert isinstance(exc_info.value.__cause__, ValueError)
+        assert any("ValueError: boom" in call.args[0] for call in mock_logger.error.call_args_list)
+
     def test_execute_applies_change_sets_after_each_step(self, tmp_path, orchestrator_builder):
         mock_change_set = MagicMock()
         output = MockOutPutBuilder().with_change_sets([mock_change_set]).build()
@@ -282,3 +311,166 @@ class TestOrchestratorFirstJob:
 
             orchestrator.execute()
         assert call_order == job_names[first_job_idx:]
+
+
+class TestOrchestratorErrorHandler:
+    def test_execute_exports_debug_files_when_a_job_fails(self, tmp_path, orchestrator_builder):
+        """The input dataset and parameters of the failed job, and the orchestrator parameters, are exported."""
+        job_parameters = AbstractModuleParameters(temporal=TEMPORAL)
+        job = MockJobBuilder().with_name("failing_job").with_module_parameters(job_parameters).build()
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+        orchestrator = orchestrator_builder(tmp_path, [job])
+        orchestrator.parameters = orchestrator.parameters.evolve(output_dir=tmp_path / "output")
+
+        with (
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.from_directory", return_value=AtlasDataset()),
+            pytest.raises(WorkflowJobError),
+        ):
+            orchestrator.execute()
+
+        debug_dir = tmp_path / "output" / "failed_job" / "failing_job_job_1"
+        assert (debug_dir / "failing_job_parameters.yaml").is_file()
+        assert (debug_dir / f"{type(orchestrator).__name__}_parameters.yaml").is_file()
+        dataset_dirs = [path for path in debug_dir.iterdir() if path.is_dir()]
+        assert len(dataset_dirs) == 1
+        assert (dataset_dirs[0] / "objects").is_dir()
+
+    def test_execute_exports_correct_debug_parameters_when_a_job_fails(self, tmp_path, orchestrator_builder):
+        """The debug exported orchestrator parameters have the correct debug dataset_path and first job index"""
+
+        job1 = (
+            MockJobBuilder()
+            .with_name("job1")
+            .with_module_parameters(AbstractModuleParameters(temporal=TEMPORAL))
+            .build()
+        )
+        job1.module.run = MagicMock(side_effect=MockOutPutBuilder().build())
+
+        failing_job = (
+            MockJobBuilder()
+            .with_name("failing_job")
+            .with_module_parameters(AbstractModuleParameters(temporal=TEMPORAL))
+            .build()
+        )
+        failing_job.module.run = MagicMock(side_effect=ValueError("boom"))
+
+        orchestrator = orchestrator_builder(tmp_path, [job1, failing_job])
+        orchestrator.parameters = orchestrator.parameters.evolve(
+            dataset_path=Path("dataset"), output_dir=tmp_path / "output"
+        )
+
+        with (
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.from_directory", return_value=AtlasDataset()),
+            pytest.raises(WorkflowJobError),
+        ):
+            orchestrator.execute()
+
+        debug_dir = tmp_path / "output" / "failed_job" / "failing_job_job_2"
+        reloaded_parameters = type(orchestrator.parameters).from_file(
+            debug_dir / f"{type(orchestrator).__name__}_parameters.yaml"
+        )
+        assert reloaded_parameters.first_job_index == 1
+        debug_dataset_path = debug_dir / "input_Dataset"
+        assert reloaded_parameters.dataset_path == debug_dataset_path
+
+    @pytest.mark.parametrize(
+        ("module_name"),
+        [
+            "DayAheadOrders",
+            "MarketClearing",
+            "PortfolioOptimisation",
+            "PortfolioOptimisation",
+            "IntradayOrders",
+            "IntradayPriceForecast",
+        ],
+    )
+    def test_execute_exports_job_relaunch_command_when_a_job_fails(self, tmp_path, orchestrator_builder, module_name):
+        """The relaunch command is exported and the module name is in the module registry list"""
+        job_parameters = AbstractModuleParameters(temporal=TEMPORAL)
+        job_module = ModuleRegistry.get(module_name)()
+        job = (
+            MockJobBuilder()
+            .with_module(job_module)
+            .with_name(module_name)
+            .with_module_parameters(job_parameters)
+            .build()
+        )
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+        orchestrator = orchestrator_builder(tmp_path, [job])
+        orchestrator.parameters = orchestrator.parameters.evolve(output_dir=tmp_path / "output")
+
+        with (
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.from_directory", return_value=AtlasDataset()),
+            pytest.raises(WorkflowJobError) as exc_info,
+        ):
+            orchestrator.execute()
+
+        debug_dir = tmp_path / "output" / "failed_job" / (module_name + "_job_1")
+        assert (debug_dir / (module_name + "_parameters.yaml")).is_file()
+        relaunch_command = f"atlas module run {job.module.__class__.__name__.removesuffix('Module')} --parameters {debug_dir / (module_name + '_parameters.yaml')} --dataset {debug_dir / 'input_dataset'}"
+        assert any(relaunch_command in note for note in exc_info.value.__notes__)
+        assert (job.module.__class__.__name__.removesuffix("Module")) in ModuleRegistry.get_names()
+
+    @pytest.mark.parametrize(
+        ("builder", "orchestrator_name", "parameters_file_name"),
+        [
+            (_OrchestratorBuilder.make_mock_workflow, "workflow", "workflow_parameters.yaml"),
+            (_OrchestratorBuilder.make_mock_action_plan, "action-plan", "actionplan_parameters.yaml"),
+        ],
+    )
+    def test_execute_exports_orchestrator_relaunch_command_when_a_job_fails(
+        self, tmp_path, builder, orchestrator_name, parameters_file_name
+    ):
+        """The orchestrator parameters are exported and the relaunch command is added to the error notes"""
+        job_parameters = AbstractModuleParameters(temporal=TEMPORAL)
+        job = MockJobBuilder().with_name("failing_job").with_module_parameters(job_parameters).build()
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+        orchestrator = builder(tmp_path, [job])
+        orchestrator.parameters = orchestrator.parameters.evolve(output_dir=tmp_path / "output")
+
+        with (
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.from_directory", return_value=AtlasDataset()),
+            pytest.raises(WorkflowJobError) as exc_info,
+        ):
+            orchestrator.execute()
+
+        parameters_path = tmp_path / "output" / "failed_job" / "failing_job_job_1" / parameters_file_name
+        assert parameters_path.is_file()
+        relaunch_command = f"atlas {orchestrator_name} run {parameters_path}"
+        assert any(relaunch_command in note for note in exc_info.value.__notes__)
+
+    def test_error_handler_exports_correct_job_failure_cause(self, tmp_path, orchestrator_builder):
+        job_parameters = AbstractModuleParameters(temporal=TEMPORAL)
+        job = MockJobBuilder().with_name("failing_job").with_module_parameters(job_parameters).build()
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+        orchestrator = orchestrator_builder(tmp_path, [job])
+        orchestrator.parameters = orchestrator.parameters.evolve(output_dir=tmp_path / "output")
+        cis = CurrentInputState(AtlasDataset())
+
+        with pytest.raises(WorkflowJobError) as exc_info:
+            error_orchestrator = orchestrator.orchestrator_job_error_handler(
+                error=ValueError("boom"), job=job, job_idx=0, cis=cis
+            )
+            raise error_orchestrator from error_orchestrator.__cause__
+
+        assert isinstance(exc_info.value.__cause__, ValueError)
+
+    def test_error_handler_failing_cis_export_raises_exception(self, tmp_path, orchestrator_builder):
+        """The error handler fails to export cis so an exception is raised"""
+        job_parameters = AbstractModuleParameters(temporal=TEMPORAL)
+        job = MockJobBuilder().with_name("failing_job").with_module_parameters(job_parameters).build()
+        job.module.run = MagicMock(side_effect=ValueError("boom"))
+        orchestrator = orchestrator_builder(tmp_path, [job])
+        orchestrator.parameters = orchestrator.parameters.evolve(output_dir=tmp_path / "output")
+        cis = CurrentInputState(AtlasDataset())
+
+        with (
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.from_directory", return_value=AtlasDataset()),
+            patch("atlas.io_utils.atlas_dataset.AtlasDataset.to_directory", side_effect=PermissionError),
+            pytest.raises(WorkflowJobError),
+        ):
+            error_orchestrator = orchestrator.orchestrator_job_error_handler(
+                error=Exception("boom"), job=job, job_idx=0, cis=cis
+            )
+            raise error_orchestrator from error_orchestrator.__cause__
+        assert any("PermissionError" in note for note in error_orchestrator.__notes__)
