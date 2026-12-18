@@ -82,7 +82,7 @@ MARKET_AREA_BALANCE_FIELDS: Fields = {
 }
 MARKET_BORDER_FLOW_FIELDS: Fields = {
     Product.DayAhead: {"da_flow": APPEND},
-    Product.Intraday: {"total_id_flow": APPEND, "id_flow": FORECAST},
+    Product.Intraday: {"total_id_flow": CUMULATE, "id_flow": FORECAST},
     Product.AFRRUpProcurement: {"afrr_up_procured": FORECAST},
     Product.AFRRDownProcurement: {"afrr_down_procured": FORECAST},
     Product.MFRRUpProcurement: {"mfrr_up_procured": FORECAST},
