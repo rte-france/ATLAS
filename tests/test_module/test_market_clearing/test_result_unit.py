@@ -10,11 +10,12 @@ Unit test for ATLAS-296 B6: `MarketClearingResult.merge` into a
 import pendulum
 import pytest
 
+from atlas.enums import Product
 from atlas.math.forecasting_matrix import ForecastingMatrix, LazyForecastingMatrix
 from atlas.math.timeseries import Timeseries
 from atlas.modules.market_clearing import result as result_module
 from atlas.modules.market_clearing.parameters import MarketClearingParameters
-from atlas.modules.market_clearing.result import MarketClearingResult, Merge
+from atlas.modules.market_clearing.result import MARKET_BORDER_FLOW_FIELDS, MarketClearingResult, Merge
 from atlas.objects.equipment.equipment import Equipment
 from atlas.objects.market.critical_branch import CriticalBranch
 from atlas.objects.market.market_area import MarketArea
@@ -163,3 +164,9 @@ def test_every_attribute_of_a_merge_table_exists_on_its_model(table: dict, model
     attributes = {attribute for attributes in table.values() for attribute in attributes}
 
     assert attributes - model.model_fields.keys() == set()
+
+
+def test_intraday_market_border_flow_is_cumulated_not_appended() -> None:
+    """Multiple intraday sessions of the same day clear overlapping windows (e.g. a shrinking-window re-trade of the
+    remaining day), so the total must tolerate overlap; Merge.APPEND rejects it."""
+    assert MARKET_BORDER_FLOW_FIELDS[Product.Intraday]["total_id_flow"] == Merge.CUMULATE
