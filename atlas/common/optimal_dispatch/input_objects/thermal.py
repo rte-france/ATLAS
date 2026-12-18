@@ -19,3 +19,4 @@ class ThermalDispatchInput(Thermal):
     minimum_time_on: DurationField
     minimum_time_off: DurationField
     minimum_stable_power_duration: DurationField
+    additional_hours: DurationField  # type: ignore[assignment]

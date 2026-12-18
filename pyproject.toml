@@ -8,7 +8,7 @@ dependencies = [
     "h5py>=3.13.0",
     "loguru>=0.7.3",
     "numpy>=2.0.1",
-    "ortools>=9.12.4544,<9.15",
+    "ortools>=9.12.4544,<9.16",
     "pandas>=2.2.2",
     "pendulum>=3.0.0",
     "plotly>=6.0.1",
@@ -28,7 +28,7 @@ dependencies = [
 atlas = "atlas.app:app"
 
 [build-system]
-requires = ["uv_build>=0.7.19,<0.13.0"]
+requires = ["uv_build>=0.7.19,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

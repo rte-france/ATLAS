@@ -175,7 +175,7 @@ def build_order_windows(
 
     order_windows: list[ThermalOrderWindow] = []
     for window_start, window_end in windows:
-        sliced_delta = planning_delta.slice(window_start, window_end)
+        sliced_delta = planning_delta.slice(window_start, window_end, inplace=False)
 
         # Whether the unit was running in the *previous* planning just before/after this window
         # determines whether we are extending an existing run, bridging a gap, or starting fresh.
