@@ -163,7 +163,7 @@ class MarketClearingResult(ModuleResult[MarketClearingParameters]):
         equipments_sold: dict[str, tuple[Equipment, list[float]]] = {}
         portfolios_sold: dict[str, tuple[Portfolio, list[float]]] = {}
 
-        if self.input_dataset.parameters.market == Product.DayAhead:
+        if self.input_dataset.parameters.market in (Product.DayAhead, Product.Intraday):
             for equipment in self.input_dataset.input_data.iter_by_equipments():
                 portfolio = equipment.portfolio
                 if portfolio is None or portfolio.market_area is None:
