@@ -145,6 +145,45 @@ Two files are produced:
 
 ---
 
+## Resources — CPU and RAM over an action plan
+
+**Goal:** See how CPU and memory usage evolve while an action plan runs, and compare that trend (linear, logarithmic, exponential) across dataset sizes or horizons. This answers a different question than Levels 1–3: not *which job is slow*, but *how resource consumption grows*.
+
+**How it works:** A background thread samples the CPU share and memory (RSS, VMS) of the process and of its children at a fixed interval, with `psutil`. Every sample is tagged with the job running at that instant, by the same `_execute_job` patch as Level 1.
+
+**Usage:**
+
+```bash
+atlas profiling --level resources --parameters action_plan.yml
+```
+
+With a custom sampling interval (default: `0.5` s) and output path (default: `profiling_resources`):
+
+```bash
+atlas profiling --level resources --parameters action_plan.yml --interval 0.2 --output results/small_30_days
+# Writes: results/small_30_days.json  and  results/small_30_days.csv
+```
+
+Two files are produced:
+
+| File | Content |
+|------|---------|
+| `<output>.csv` | One row per sample — `elapsed_s`, `cpu_percent`, `rss_mb`, `vms_mb`, `job` |
+| `<output>.json` | Wall time, peak RSS, mean and peak CPU, the `[start_s, end_s]` span of every job, and the samples |
+
+**Reading the results:**
+
+| Observation | Diagnosis |
+|-------------|-----------|
+| RSS grows at every iteration and never stabilises | State accumulates across iterations instead of being released |
+| Wall time grows faster than the number of iterations | Per-iteration cost increases with the history — look for work proportional to accumulated state |
+| `cpu_percent` well above 100 % | Several cores in use (multithreaded solver) — expected |
+
+!!! note
+    `cpu_percent` sums every process' share of one core, so it can exceed 100 % on several cores. Child processes are discovered at most once per second; a child shorter than that may be missed.
+
+---
+
 ## Decision flowchart
 
 ```

@@ -17,10 +17,12 @@ from atlas.orchestrator.current_input_state import CurrentInputState
 from atlas.orchestrator.module_registry import ModuleRegistry
 from atlas.orchestrator.workflow.workflow import Workflow
 from atlas.profiling.module import run as run_module
+from atlas.profiling.resources import DEFAULT_INTERVAL as RESOURCES_DEFAULT_INTERVAL
+from atlas.profiling.resources import run as run_resources
 from atlas.profiling.workflow import run as run_workflow
 from atlas.timing import timer
 
-_PROFILING_LEVELS = ["workflow", "module"]
+_PROFILING_LEVELS = ["workflow", "module", "resources"]
 
 app = typer.Typer()
 
@@ -246,10 +248,14 @@ def profiling(
         None,
         "--output",
         "-o",
-        help="Output path stem. Workflow: saves <stem>.json + <stem>.csv. Module: saves <stem>.html + <stem>_stats.txt",
+        help="Output path stem. Workflow: saves <stem>.json + <stem>.csv. Module: saves <stem>.html + "
+        "<stem>_stats.txt. Resources: saves <stem>.csv + <stem>.json",
+    ),
+    interval: float = typer.Option(
+        RESOURCES_DEFAULT_INTERVAL, "--interval", help="Sampling interval in seconds (level 'resources' only)"
     ),
 ) -> None:
-    """Profile an Atlas workflow or module.
+    """Profile an Atlas workflow, module, or the CPU/RAM usage of an action plan.
 
     \b
     Workflow-level profiling (timing breakdown per job):
@@ -258,6 +264,10 @@ def profiling(
     \b
     Module-level profiling (pyinstrument + cProfile):
       atlas profiling --level module --parameters params.yml --module DayAheadOrders --dataset ./data
+
+    \b
+    Resource profiling (CPU/RAM sampled while an action plan runs):
+      atlas profiling --level resources --parameters action_plan.yml --interval 0.5
     """
     if level not in _PROFILING_LEVELS:
         rprint(f"[bold red]Error[/bold red]: Unknown level '{level}'. Valid levels: {', '.join(_PROFILING_LEVELS)}")
@@ -288,6 +298,9 @@ def profiling(
             raise typer.Exit(code=1) from e
 
         run_module(parameters, module_name, dataset_path, output)
+
+    elif level == "resources":
+        run_resources(parameters, output, interval)
 
 
 antares_app = typer.Typer(help="Convert Antares studies to Atlas dataset format.")

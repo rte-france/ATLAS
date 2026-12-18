@@ -83,6 +83,7 @@ Python API:
 ### CLI
 
 - ✨ Added `atlas action-plan run` and `atlas action-plan list` to run an action plan from the command line (#348).
+- ✨ Added `atlas profiling --level resources`: samples the CPU and RAM of the process (and its children) while an action plan runs, tagging each sample with the running job, to compare how resource usage scales across datasets and horizons.
 
 ### I/O
 
