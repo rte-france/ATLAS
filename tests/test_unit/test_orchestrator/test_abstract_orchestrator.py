@@ -330,7 +330,7 @@ class TestOrchestratorErrorHandler:
 
         debug_dir = tmp_path / "output" / "failed_job" / "failing_job_job_1"
         assert (debug_dir / "failing_job_parameters.yaml").is_file()
-        assert (debug_dir / f"{type(orchestrator).__name__}_parameters.yaml").is_file()
+        assert (debug_dir / f"{type(orchestrator).__name__.lower()}_parameters.yaml").is_file()
         dataset_dirs = [path for path in debug_dir.iterdir() if path.is_dir()]
         assert len(dataset_dirs) == 1
         assert (dataset_dirs[0] / "objects").is_dir()
@@ -367,10 +367,10 @@ class TestOrchestratorErrorHandler:
 
         debug_dir = tmp_path / "output" / "failed_job" / "failing_job_job_2"
         reloaded_parameters = type(orchestrator.parameters).from_file(
-            debug_dir / f"{type(orchestrator).__name__}_parameters.yaml"
+            debug_dir / f"{type(orchestrator).__name__.lower()}_parameters.yaml"
         )
         assert reloaded_parameters.first_job_index == 1
-        debug_dataset_path = debug_dir / "input_Dataset"
+        debug_dataset_path = debug_dir / "input_dataset"
         assert reloaded_parameters.dataset_path == debug_dataset_path
 
     @pytest.mark.parametrize(
@@ -378,7 +378,6 @@ class TestOrchestratorErrorHandler:
         [
             "DayAheadOrders",
             "MarketClearing",
-            "PortfolioOptimisation",
             "PortfolioOptimisation",
             "IntradayOrders",
             "IntradayPriceForecast",
