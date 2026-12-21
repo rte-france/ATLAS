@@ -1,0 +1,156 @@
+"""
+Copyright (c) 2025, RTE (www.rte-france.com)
+
+SPDX-License-Identifier: MPL-2.0
+This file is part of the ATLAS project.
+"""
+
+from abc import ABC, abstractmethod
+
+from pendulum import DateTime
+
+from atlas.enums import OrderType, Product, ReserveDirection, ReservesTypes
+from atlas.math.timeseries import Timeseries
+from atlas.modules.tso_reserve_procurement_orders.input_dataset import TSOReserveProcurementOrdersInputDataset
+from atlas.modules.tso_reserve_procurement_orders.input_objects.control_block import ControlBlockTSO
+from atlas.modules.tso_reserve_procurement_orders.parameters import TSOReserveProcurementParameters
+from atlas.objects.market.order import Order
+
+
+class AbstractProcurementOrders(ABC):
+    """Base class formulating the TSO procurement orders for one reserve type.
+
+    For each control block, each direction (up and down) and each timestep, if the procurement need is strictly positive
+    one Buy order is formulated by the TSO, with the procurement need as maximum quantity and
+    the price cap of the reserve type as price.
+
+    Subclasses must set the ``reserve_type`` class attribute.
+
+    :param parameters: Parameters of the TSO reserve procurement module
+    :type parameters: TSOReserveProcurementParameters
+    :param input_dataset: Input dataset of the TSO reserve procurement module
+    :type input_dataset: TSOReserveProcurementOrdersInputDataset
+    """
+
+    @property
+    @abstractmethod
+    def reserve_type(self) -> ReservesTypes:
+        """Reserve type of the procurement orders, set by each subclass."""
+
+    def __init__(
+        self,
+        parameters: TSOReserveProcurementParameters,
+        input_dataset: TSOReserveProcurementOrdersInputDataset,
+    ) -> None:
+        self.parameters: TSOReserveProcurementParameters = parameters
+        self.dataset: TSOReserveProcurementOrdersInputDataset = input_dataset
+        self.price_cap: float = parameters.reserve_price_caps.get(self.reserve_type)
+
+    def get_procurement_orders(self) -> list[Order]:
+        """Formulate the procurement orders of all control blocks for the reserve type.
+        Only positive procurement needs are considered.
+
+        :return: One Buy order per control block, direction (up and down) for each timestep with a strictly positive procurement need
+        :rtype: list[Order]
+        """
+        reserve_orders: list[Order] = []
+        for cb in self.dataset.control_blocks:
+            for direction in ReserveDirection:
+                reserve_needs = self.get_reserve_procurement_need(cb, direction).get_values(self.dataset.orders_time)
+                reserve_orders.extend(
+                    self.procurement_order_formulate(cb, need, t, direction)
+                    for t, need in zip(self.dataset.orders_time, reserve_needs, strict=True)
+                    if need > 0.0
+                )
+        return reserve_orders
+
+    def get_reserve_procurement_need(
+        self,
+        control_block: ControlBlockTSO,
+        direction: ReserveDirection,
+    ) -> Timeseries:
+        """Return the procurement need of a control block for each timestep of the orders.
+
+        The need is read from the ``<reserve_type>_<direction>_required`` attribute of the control block in the get_procurement function.
+        the forecasting matrix is read with the forecast available at the execution date.
+
+        :param control_block: Control block whose procurement need is read
+        :type control_block: ControlBlockTSO
+        :param direction: Direction of the reserve, Up or Down
+        :type direction: ReserveDirection
+        :return: Procurement need for each timestep of the orders
+        :rtype: Timeseries
+
+        """
+        reserve_procurement_from_dataset = control_block.get_procurement(self.reserve_type, direction)
+        if reserve_procurement_from_dataset is None:
+            raise ValueError(
+                f"No {self.reserve_type} {direction} procurement need for control block {control_block.name} in the dataset"
+            )
+
+        return reserve_procurement_from_dataset.get_forecast(
+            self.parameters.temporal.execution_date,
+            self.parameters.temporal.start_date,
+            self.parameters.penultimate_date,
+            self.parameters.temporal.timestep,
+            default_value=0.0,
+        )
+
+    def procurement_order_formulate(
+        self,
+        control_block: ControlBlockTSO,
+        need: float,
+        start_date: DateTime,
+        direction: ReserveDirection,
+    ) -> Order:
+        """Formulate the Buy order of the TSO of a control block for one timestep and one direction.
+
+        :param control_block: Control block whose TSO formulates the order
+        :type control_block: ControlBlockTSO
+        :param need: Procurement need, used as maximum quantity of the order
+        :type need: float
+        :param start_date: Start date of the order, its end date is one timestep later
+        :type start_date: DateTime
+        :param direction: Direction of the reserve, Up or Down
+        :type direction: ReserveDirection
+        :return: Buy order of the TSO on the market area associated to the control block
+        :rtype: Order
+        """
+        product = Product[f"{self.reserve_type.upper()}{direction}Procurement"]
+        return Order(
+            name=f"{control_block.name}_{self.reserve_type.lower()}_{direction.lower()}_needs_at_{start_date}",
+            order_type=OrderType.Buy,
+            product=product,
+            market_area=control_block.associated_market_area,
+            execution_date=self.parameters.temporal.execution_date,
+            start_date=start_date,
+            end_date=start_date + self.parameters.temporal.timestep,
+            is_agent_tso=True,
+            price=self.price_cap,
+            qmax=need,
+            qmin=0.0,
+        )
+
+
+class RRProcurementOrders(AbstractProcurementOrders):
+    """Procurement orders for Replacement Reserve (RR)."""
+
+    reserve_type = ReservesTypes.RR
+
+
+class mFRRProcurementOrders(AbstractProcurementOrders):
+    """Procurement orders for manual Frequency Restoration Reserve (mFRR)."""
+
+    reserve_type = ReservesTypes.mFRR
+
+
+class aFRRProcurementOrders(AbstractProcurementOrders):
+    """Procurement orders for automatic Frequency Restoration Reserve (aFRR)."""
+
+    reserve_type = ReservesTypes.aFRR
+
+
+class FCRProcurementOrders(AbstractProcurementOrders):
+    """Procurement orders for Frequency Containment Reserve (FCR)."""
+
+    reserve_type = ReservesTypes.FCR
