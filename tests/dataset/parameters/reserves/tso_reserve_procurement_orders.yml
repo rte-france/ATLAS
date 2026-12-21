@@ -1,0 +1,11 @@
+temporal:
+  start_date: "2028-07-01 00:00:00"
+  execution_date: "2028-06-30 12:00:00"
+  end_date: "2028-07-01 02:00:00"
+  timestep: "PT1H"
+reserve_types: ["aFRR","FCR","mFRR","RR"]
+reserve_price_caps:
+  fcr: 45
+  afrr: 47
+  mfrr: 49
+  rr: 412

@@ -9,5 +9,6 @@
   "MarketClearingId": {"execution_max_seconds": 1.3},
   "IntradayOrders": {"execution_max_seconds": 1.3},
   "IntradayPriceForecast": {"execution_max_seconds": 0.4},
-  "BSPBalancingOrders": {"execution_max_seconds": 4}
+  "BSPBalancingOrders": {"execution_max_seconds": 4},
+  "TSOReserveProcurementOrders": {"execution_max_seconds": 2}
 }

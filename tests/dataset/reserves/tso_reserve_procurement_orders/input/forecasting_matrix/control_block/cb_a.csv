@@ -1,0 +1,9 @@
+time;attribute;2028-06-30 12:00:00
+2028-07-01 00:00:00;rr_up_required;150.0
+2028-07-01 01:00:00;rr_up_required;154.0
+2028-07-01 00:00:00;rr_down_required;151.0
+2028-07-01 01:00:00;rr_down_required;155.0
+2028-07-01 00:00:00;afrr_up_required;152.0
+2028-07-01 01:00:00;afrr_up_required;156.0
+2028-07-01 00:00:00;afrr_down_required;153.0
+2028-07-01 01:00:00;afrr_down_required;157.0
