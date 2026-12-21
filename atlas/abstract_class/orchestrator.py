@@ -9,10 +9,11 @@ from atlas.abstract_class.dataset import AbstractDataset
 from atlas.abstract_class.job import AbstractJob
 from atlas.abstract_class.orchestrator_parameters import AbstractOrchestratorParameters
 from atlas.config import logger
-from atlas.custom_errors import WorkflowJobError
+from atlas.custom_errors import HookError, WorkflowJobError
 from atlas.io_utils.parameters import ContextParameters, RunPaths
 from atlas.orchestrator.current_input_state import CurrentInputState
 from atlas.orchestrator.handler.cis_handler import CISHandler
+from atlas.orchestrator.hook.registry import get_hook
 from atlas.timing import timer
 from atlas.tracing import StepRecord, model_to_metadata, step
 
@@ -29,8 +30,25 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
 
         :param parameters: orchestrator parameters
         :type parameters: AbstractOrchestratorParameters
+        :raises HookError: if a declared hook is not registered.
         """
         self.parameters = parameters
+        self._validate_hooks_registered()
+        if self.parameters.hooks:
+            # TODO: remove once hooks are executed
+            names = ", ".join(declared_hook.name for declared_hook in self.parameters.hooks)
+            logger.warning(f"Hooks are declared ({names}) but not executed yet: they will not run")
+
+    def _validate_hooks_registered(self) -> None:
+        """Check that every declared hook is registered: an unknown hook would otherwise only fail when its job runs.
+
+        :raises HookError: if a declared hook is not registered.
+        """
+        for declared_hook in self.parameters.hooks:
+            try:
+                get_hook(declared_hook.hook)
+            except HookError as error:
+                raise HookError(f"Hook {declared_hook.name!r}: {error}") from error
 
     @property
     @abstractmethod

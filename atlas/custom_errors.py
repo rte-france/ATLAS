@@ -147,6 +147,10 @@ class UseContextError(RuntimeError):
         self.original_error = original_error
 
 
+class HookError(RuntimeError):
+    """Raised when a hook cannot be registered, found or loaded."""
+
+
 class DataQualityWarning(UserWarning):
     """Warning for potential input data quality issues."""
 
