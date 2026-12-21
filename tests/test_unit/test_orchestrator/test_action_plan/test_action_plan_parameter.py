@@ -13,7 +13,7 @@ from pendulum import Duration
 from pydantic_extra_types.pendulum_dt import DateTime
 
 from atlas.custom_errors import DataQualityWarning
-from atlas.orchestrator.actionplan.parameters import Task, TaskModule, TaskWorkflow
+from atlas.orchestrator.actionplan.parameters import TaskModule, TaskWorkflow
 from atlas.orchestrator.module_registry import ModuleRegistry
 from atlas.orchestrator.workflow.workflow import Workflow
 from tests.test_unit.test_orchestrator.orchestrator_factory import OrchestratorConfigBuilder
@@ -94,9 +94,9 @@ class TestTask:
         with pytest.raises(Exception):
             TestTask.build_task_module(module="DoesNotExist", parameters_path=params_file)
 
-    def test_invalid_workflow_raise(self, params_file):
+    def test_invalid_workflow_raise(self, tmp_path, params_file):
         with pytest.raises(Exception):
-            TestTask.build_task_workflow(workflow="/Does/Not/Exist/")
+            TestTask.build_task_workflow(workflow=tmp_path / "/Does/Not/Exist/")
 
     def test_parameters_is_str_object_module(self, tmp_path, params_file):
         task = TestTask.build_task_module(module="PortfolioOptimisation", parameters_path=str(params_file))

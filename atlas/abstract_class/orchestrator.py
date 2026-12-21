@@ -151,16 +151,9 @@ class AbstractOrchestrator[PO: AbstractOrchestratorParameters, J: AbstractJob](A
         if self.parameters.export_final_state:
             export_name = self.parameters.name or self.__class__.__name__.lower()
             export_dir = self.parameters.resolve_path(self.parameters.output_dir) / f"{export_name}-output"
-            logger.info(f"Exporting final {self.__class__.__name__.lower()} state to {export_dir.resolve()}")
-            cis.to_directory(export_dir)
-            logger.info(
-                f"Exporting final {self.__class__.__name__.lower()} state to {self.parameters.resolve_path(self.parameters.output_dir)}"
-            )
             try:
-                cis.to_directory(
-                    self.parameters.resolve_path(self.parameters.output_dir)
-                    / f"{self.__class__.__name__.lower()}_output"
-                )
+                logger.info(f"Exporting final {self.__class__.__name__.lower()} state to {export_dir.resolve()}")
+                cis.to_directory(export_dir)
 
             except InputLoaderError:  # Issue when exporting dataset, this issue is not treated yet
                 logger.error("Failed to export final Current Input State")
