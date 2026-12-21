@@ -5,6 +5,7 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
+import atlas.config as cfg
 from atlas.abstract_class.module import AbstractModule
 from atlas.enums import ReservesTypes
 from atlas.io_utils.atlas_dataset import AtlasDataset
@@ -81,6 +82,9 @@ class TSOReserveProcurementOrdersModule(
 
         result = TSOReserveProcurementOrdersResult()
 
+        cfg.logger.info(
+            f"Formulating procurement needs for reserves: {', '.join(parameters.reserve_types)} for selected control blocks"
+        )
         for reserve_type in parameters.reserve_types:
             if reserve_type not in PROCUREMENT_ORDERS_CLASSES:
                 raise ValueError(f"No procurement orders formulation for reserve type {reserve_type}")

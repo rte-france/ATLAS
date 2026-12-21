@@ -20,7 +20,7 @@ class ControlBlockTSO(ControlBlock):
     associated_market_area: MarketArea
 
     @staticmethod
-    def procurement_attribute(reserve_type: ReservesTypes, direction: ReserveDirection) -> str:
+    def procurement_attribute(reserve_type: ReservesTypes, direction: ReserveDirection) -> str:  # TO REMOVE
         """Name of the procurement attribute of the specified reseve type and direction
 
         :param reserve_type: Reserve type
@@ -32,3 +32,35 @@ class ControlBlockTSO(ControlBlock):
         :rtype: str
         """
         return f"{reserve_type.lower()}_{direction.lower()}_required"
+
+    def get_procurement(
+        self, reserve_type: ReservesTypes, direction: ReserveDirection
+    ) -> ForecastingMatrix | LazyForecastingMatrix | None:
+        """Get the procurement need of a reserve type and direction
+
+        :param reserve_type: Reserve type
+        :type reserve_type: ReservesTypes
+        :param direction: Direction of the reserve, Up or Down
+        :type direction: ReserveDirection
+        :return: Procurement need in the dataset
+        :type procurement: ForecastingMatrix | LazyForecastingMatrix
+        """
+        return getattr(self, f"{reserve_type.lower()}_{direction.lower()}_required")
+
+    def set_procurement(
+        self,
+        reserve_type: ReservesTypes,
+        direction: ReserveDirection,
+        procurement: ForecastingMatrix | LazyForecastingMatrix,
+    ) -> None:
+        """Set the procurement need of a reserve type and direction
+
+        :param reserve_type: Reserve type
+        :type reserve_type: ReservesTypes
+        :param direction: Direction of the reserve, Up or Down
+        :type direction: ReserveDirection
+        :param procurement: Procurement need
+        :type procurement: ForecastingMatrix | LazyForecastingMatrix
+        """
+
+        setattr(self, f"{reserve_type.lower()}_{direction.lower()}_required", procurement)

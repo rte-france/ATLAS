@@ -225,7 +225,7 @@ class PrometheusToAtlasDataParser:
                     default_procurement = {"up": 0.0, "down": 0.0}
                 for direction in ReserveDirection:
                     attribute = f"{reserve_type.lower()}_{direction.lower()}_required"
-                    default_value = default_procurement[direction]
+                    default_value = default_procurement[direction.lower()]
 
                     if getattr(control_block, attribute) is None:
                         default_procurement_matrix = ForecastingMatrix().add(ts_unit * default_value, index=start_date)

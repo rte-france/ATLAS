@@ -41,20 +41,17 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
 
         self._set_reserve_default_values()
 
-    def get_control_blocks(self, market_areas: Container[MarketArea]) -> dict[str, ControlBlockTSO]:
+    def get_control_blocks(self, market_areas: Container[MarketArea]) -> list[ControlBlockTSO]:
         """Build the control blocks of the selected market areas.
 
         :param market_areas: Market areas for which the control blocks are selected
         :type market_areas: Container[MarketArea]
 
-        :return: Dict containing the selected control block names and control blocks
-        :rtype: dict[str, ControlBlockTSO]
+        :return: list containing the selected control blocks
+        :rtype: list[ControlBlockTSO]
         """
         # supposedly, 1-1 between Market Areas and Control Block
-        return {
-            ma.control_block.name: ControlBlockTSO(**dict(ma.control_block), associated_market_area=ma)
-            for ma in market_areas
-        }
+        return [ControlBlockTSO(**dict(ma.control_block), associated_market_area=ma) for ma in market_areas]
 
     def _set_reserve_default_values(self) -> None:
         """Set default reserve values if none are given in the input dataset. Only initiate for the concerned reserve types
@@ -68,16 +65,15 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
         )
         for reserve_type in self.parameters.reserve_types:
             for direction in ReserveDirection:
-                for cb_name, cb in self.control_blocks.items():
-                    procurement_name = cb.procurement_attribute(reserve_type, direction)
-                    if getattr(cb, procurement_name) is not None:
+                for cb in self.control_blocks:
+                    if cb.get_procurement(reserve_type, direction) is not None:
                         continue
                     default_cb_procurement = (
-                        cfg.DEFAULT_RESERVE_REQUIRED.get(reserve_type, {}).get(cb_name, {}).get(direction.lower())
+                        cfg.DEFAULT_RESERVE_REQUIRED.get(reserve_type, {}).get(cb.name, {}).get(direction.lower())
                     )
                     if default_cb_procurement is None:
                         cfg.logger.warning(
-                            f"No default {reserve_type} {direction} procurement for control block {cb_name}, set to 0"
+                            f"No default {reserve_type} {direction} procurement for control block {cb.name}, set to 0"
                         )
                         default_cb_procurement = 0.0
 
@@ -85,5 +81,4 @@ class TSOReserveProcurementOrdersInputDataset(AbstractDataset[TSOReserveProcurem
                         timeseries=ts_unit * default_cb_procurement,
                         index=self.parameters.temporal.execution_date,
                     )
-
-                    setattr(cb, procurement_name, default_procurement_matrix)
+                    cb.set_procurement(reserve_type, direction, default_procurement_matrix)

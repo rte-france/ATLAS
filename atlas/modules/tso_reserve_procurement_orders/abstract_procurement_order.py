@@ -5,13 +5,11 @@ SPDX-License-Identifier: MPL-2.0
 This file is part of the ATLAS project.
 """
 
-from typing import ClassVar
+from abc import ABC, abstractmethod
 
 from pendulum import DateTime
 
-import atlas.config as cfg
 from atlas.enums import OrderType, Product, ReserveDirection, ReservesTypes
-from atlas.math.forecasting_matrix import ForecastingMatrix, LazyForecastingMatrix
 from atlas.math.timeseries import Timeseries
 from atlas.modules.tso_reserve_procurement_orders.input_dataset import TSOReserveProcurementOrdersInputDataset
 from atlas.modules.tso_reserve_procurement_orders.input_objects.control_block import ControlBlockTSO
@@ -19,7 +17,7 @@ from atlas.modules.tso_reserve_procurement_orders.parameters import TSOReservePr
 from atlas.objects.market.order import Order
 
 
-class AbstractProcurementOrders:
+class AbstractProcurementOrders(ABC):
     """Base class formulating the TSO procurement orders for one reserve type.
 
     For each control block, each direction (up and down) and each timestep, if the procurement need is strictly positive
@@ -34,7 +32,10 @@ class AbstractProcurementOrders:
     :type input_dataset: TSOReserveProcurementOrdersInputDataset
     """
 
-    reserve_type: ClassVar[ReservesTypes]
+    @property
+    @abstractmethod
+    def reserve_type(self) -> ReservesTypes:
+        """Reserve type of the procurement orders, set by each subclass."""
 
     def __init__(
         self,
@@ -53,11 +54,7 @@ class AbstractProcurementOrders:
         :rtype: list[Order]
         """
         reserve_orders: list[Order] = []
-        for cb_name, cb in self.dataset.control_blocks.items():
-            cfg.logger.info(
-                f"Formulating procurement needs for reserve {self.reserve_type} for control block : {cb_name}"
-            )
-
+        for cb in self.dataset.control_blocks:
             for direction in ReserveDirection:
                 reserve_needs = self.get_reserve_procurement_need(cb, direction).get_values(self.dataset.orders_time)
                 reserve_orders.extend(
@@ -74,7 +71,7 @@ class AbstractProcurementOrders:
     ) -> Timeseries:
         """Return the procurement need of a control block for each timestep of the orders.
 
-        The need is read from the ``<reserve_type>_<direction>_required`` attribute of the control block:
+        The need is read from the ``<reserve_type>_<direction>_required`` attribute of the control block in the get_procurement function.
         the forecasting matrix is read with the forecast available at the execution date.
 
         :param control_block: Control block whose procurement need is read
@@ -85,10 +82,11 @@ class AbstractProcurementOrders:
         :rtype: Timeseries
 
         """
-        procurement_name = control_block.procurement_attribute(self.reserve_type, direction)
-        reserve_procurement_from_dataset: ForecastingMatrix | LazyForecastingMatrix = getattr(
-            control_block, procurement_name
-        )
+        reserve_procurement_from_dataset = control_block.get_procurement(self.reserve_type, direction)
+        if reserve_procurement_from_dataset is None:
+            raise ValueError(
+                f"No {self.reserve_type} {direction} procurement need for control block {control_block.name} in the dataset"
+            )
 
         return reserve_procurement_from_dataset.get_forecast(
             self.parameters.temporal.execution_date,
